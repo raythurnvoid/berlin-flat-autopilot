@@ -1,0 +1,31 @@
+{
+	"name": "berlin-flat-autopilot",
+	"private": true,
+	"license": "MIT",
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"start": "node src/main.ts",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run",
+		"health": "node src/health.ts",
+		"record-messages": "node src/record-messages.ts",
+		"pw": "node src/lane/pw.ts",
+		"inbox-diff": "node src/lane/inbox-diff.ts",
+		"lane-record": "node src/lane/lane-record.ts",
+		"mail-unread": "node src/lane/mail-unread.ts"
+	},
+	"packageManager": "pnpm@10.33.0",
+	"engines": {
+		"node": ">=24.2"
+	},
+	"dependencies": {
+		"playwriter": "0.10.0",
+		"zod": "4.4.3"
+	},
+	"devDependencies": {
+		"@types/node": "24.13.3",
+		"typescript": "~5.9.3",
+		"vitest": "4.1.10"
+	}
+}

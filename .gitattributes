@@ -1,0 +1,13 @@
+# Keep every text file LF in the repository so Windows checkouts stay consistent
+# with the Prettier `endOfLine: "lf"` setting.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.wav binary
+*.gz binary

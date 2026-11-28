@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Berlin Flat Autopilot</title>
+		<style>
+			:root {
+				--bg: #f6f7f9;
+				--card: #ffffff;
+				--text: #1d2330;
+				--muted: #6b7280;
+				--line: #e3e6eb;
+				--accent: #2557d6;
+				--good: #17803d;
+				--warn: #a15c00;
+				--bad: #c62828;
+				--new: #fff5cc;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #13161c;
+					--card: #1b1f27;
+					--text: #e6e8ec;
+					--muted: #9aa3b2;
+					--line: #2c323d;
+					--accent: #7aa2ff;
+					--good: #5cc98a;
+					--warn: #f0b45a;
+					--bad: #ff7b7b;
+					--new: #3a3418;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			/* The page fills the window and never scrolls: the table and the inbox scroll inside, so their headers stay. */
+			body {
+				display: flex;
+				flex-direction: column;
+				height: 100vh;
+				margin: 0;
+				padding: 12px 16px;
+				background: var(--bg);
+				color: var(--text);
+				font: 14px/1.4 system-ui, sans-serif;
+			}
+			h1 {
+				margin: 0;
+				font-size: 20px;
+			}
+			a {
+				color: var(--accent);
+			}
+			header {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 12px;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 10px;
+			}
+			.tabs {
+				display: flex;
+				gap: 4px;
+				margin-right: auto;
+				margin-left: 24px;
+			}
+			.tabs a {
+				padding: 6px 14px;
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				background: var(--card);
+				color: var(--text);
+				font-weight: 600;
+				text-decoration: none;
+			}
+			.tabs a.on {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: #fff;
+			}
+			.muted {
+				color: var(--muted);
+			}
+			button {
+				font: inherit;
+				padding: 4px 10px;
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				background: var(--card);
+				color: var(--text);
+				cursor: pointer;
+			}
+			button.on {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: #fff;
+			}
+			.sources {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px 8px;
+				margin-bottom: 10px;
+			}
+			.source {
+				padding: 2px 10px;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				background: var(--card);
+				white-space: nowrap;
+			}
+			/* Messages of sites with an error, under the chips, one line each. */
+			.source-problems {
+				flex-basis: 100%;
+			}
+			.source.error {
+				border-color: var(--bad);
+			}
+			.source .state {
+				font-weight: 600;
+			}
+			.source.ok .state {
+				color: var(--good);
+			}
+			.source.error .state,
+			.source-problems {
+				color: var(--bad);
+			}
+			.view {
+				display: flex;
+				flex-direction: column;
+				flex: 1;
+				min-height: 0;
+			}
+			.view[hidden] {
+				display: none;
+			}
+			/* Inbox: conversations on the left, the open one on the right. */
+			.inbox {
+				display: grid;
+				grid-template-columns: 360px 1fr;
+				gap: 12px;
+			}
+			.thread-list,
+			.conversation {
+				overflow: auto;
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				background: var(--card);
+			}
+			.thread-item {
+				display: block;
+				padding: 8px 12px;
+				border-bottom: 1px solid var(--line);
+				border-left: 3px solid transparent;
+				color: var(--text);
+				text-decoration: none;
+			}
+			.thread-item.on {
+				border-left-color: var(--accent);
+				background: var(--bg);
+			}
+			.thread-item div {
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+			.conversation-head {
+				position: sticky;
+				top: 0;
+				padding: 10px 16px;
+				border-bottom: 1px solid var(--line);
+				background: var(--card);
+			}
+			.chat {
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				padding: 16px;
+			}
+			.chat-message {
+				max-width: 720px;
+				padding: 8px 12px;
+				border: 1px solid var(--line);
+				border-radius: 10px;
+				background: var(--bg);
+			}
+			.chat-message.sent {
+				align-self: flex-end;
+				border-color: var(--accent);
+			}
+			.chat-message.received {
+				align-self: flex-start;
+				border-color: var(--good);
+			}
+			.chat-message .text {
+				white-space: pre-wrap;
+			}
+			.messages-error {
+				padding: 8px 12px;
+				color: var(--bad);
+			}
+			.empty {
+				padding: 16px;
+			}
+			.filters {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px 16px;
+				align-items: center;
+				padding: 8px 10px;
+				margin-bottom: 10px;
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				background: var(--card);
+			}
+			.filters input[type="number"] {
+				width: 64px;
+			}
+			.filters input[type="search"] {
+				width: 180px;
+			}
+			.table-wrap {
+				flex: 1;
+				min-height: 0;
+				overflow: auto;
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				background: var(--card);
+			}
+			table {
+				width: 100%;
+				border-collapse: collapse;
+			}
+			th,
+			td {
+				padding: 6px 8px;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			th {
+				position: sticky;
+				top: 0;
+				/* Above the photo arrows of the rows that scroll under it. */
+				z-index: 1;
+				background: var(--card);
+				white-space: nowrap;
+			}
+			th[data-sort] {
+				cursor: pointer;
+			}
+			td.num {
+				white-space: nowrap;
+				text-align: right;
+			}
+			tr.fresh {
+				background: var(--new);
+			}
+			.badge {
+				display: inline-block;
+				margin: 1px 2px 1px 0;
+				padding: 0 6px;
+				border-radius: 10px;
+				font-size: 12px;
+				border: 1px solid currentColor;
+				white-space: nowrap;
+			}
+			.badge.bad {
+				color: var(--bad);
+			}
+			.badge.warn {
+				color: var(--warn);
+			}
+			.badge.good {
+				color: var(--good);
+			}
+			.actions {
+				margin-top: 8px;
+				white-space: nowrap;
+			}
+			.actions button {
+				padding: 2px 6px;
+			}
+			/* First photo of each flat: 200 px tall, 21:9 like a wide monitor. */
+			.photo {
+				position: relative;
+				display: block;
+				height: 200px;
+				aspect-ratio: 21 / 9;
+				padding: 0;
+				overflow: hidden;
+				border-radius: 6px;
+				background: var(--line);
+			}
+			.photo img {
+				width: 100%;
+				height: 100%;
+				object-fit: cover;
+				display: block;
+			}
+			.photo-open {
+				display: block;
+				width: 100%;
+				height: 100%;
+				padding: 0;
+				border: 0;
+				border-radius: 0;
+				background: none;
+				cursor: zoom-in;
+			}
+			/* Arrows to move through the photos in the table, on the left and right of the photo. */
+			.photo-side {
+				position: absolute;
+				top: 50%;
+				transform: translateY(-50%);
+				width: 36px;
+				height: 64px;
+				padding: 0;
+				border: 0;
+				background: rgba(0, 0, 0, 0.55);
+				color: #fff;
+				font-size: 18px;
+			}
+			.photo-side.left {
+				left: 6px;
+			}
+			.photo-side.right {
+				right: 6px;
+			}
+			.photo .count {
+				position: absolute;
+				right: 6px;
+				bottom: 6px;
+				padding: 1px 6px;
+				border-radius: 10px;
+				background: rgba(0, 0, 0, 0.65);
+				color: #fff;
+				font-size: 12px;
+			}
+			.no-photo {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				cursor: default;
+				color: var(--muted);
+			}
+			.gallery {
+				position: fixed;
+				inset: 0;
+				z-index: 10;
+				background: rgba(0, 0, 0, 0.92);
+				color: #fff;
+			}
+			.gallery[hidden] {
+				display: none;
+			}
+			/* A fixed box: every photo is fitted inside it, so the buttons never move when the photo size changes. */
+			.gallery-frame {
+				position: absolute;
+				top: 16px;
+				bottom: 72px;
+				left: 88px;
+				right: 88px;
+			}
+			.gallery-frame img {
+				display: block;
+				width: 100%;
+				height: 100%;
+				object-fit: contain;
+			}
+			.gallery-side {
+				position: absolute;
+				top: 50%;
+				transform: translateY(-50%);
+				width: 56px;
+				height: 120px;
+				border: 0;
+				background: rgba(255, 255, 255, 0.15);
+				color: #fff;
+				font-size: 28px;
+			}
+			.gallery-side.left {
+				left: 16px;
+			}
+			.gallery-side.right {
+				right: 16px;
+			}
+			.gallery .bar {
+				position: absolute;
+				left: 0;
+				right: 0;
+				bottom: 20px;
+				display: flex;
+				justify-content: center;
+				align-items: center;
+				gap: 16px;
+			}
+			/* Fixed width, so "9 / 10" and "10 / 10" do not shift the bar. */
+			#gallery-counter {
+				min-width: 72px;
+				text-align: center;
+				font-variant-numeric: tabular-nums;
+			}
+			.gallery a {
+				color: #9cc0ff;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<div>
+				<h1>Berlin Flat Autopilot</h1>
+				<div class="muted">
+					Warm rent up to <span id="max-rent"></span> € · bike and walk time to <span id="office"></span> · checks every 15 min
+				</div>
+			</div>
+			<nav class="tabs">
+				<a id="tab-flats" href="#">Flats</a>
+				<a id="tab-messages" href="#messages">Messages</a>
+			</nav>
+			<div>
+				<span id="run-state" class="muted"></span>
+				<button id="alerts" title="A browser alert for each new ideal flat, while this tab is open"></button>
+				<button id="run-now">Check now</button>
+			</div>
+		</header>
+
+		<div id="sources" class="sources"></div>
+
+		<main id="flats-view" class="view">
+			<div class="filters">
+				<label>Max warm rent <input id="f-rent" type="number" step="50" /> €</label>
+				<label>Min size <input id="f-size" type="number" step="5" /> m²</label>
+				<label>Max bike <input id="f-bike" type="number" step="5" /> min</label>
+				<label title="Saved and contacted flats always stay">Max age <input id="f-age" type="number" step="1" /> days</label>
+				<label><input id="f-furnished" type="checkbox" /> Furnished only</label>
+				<label><input id="f-rooms" type="checkbox" /> Include WG rooms</label>
+				<label><input id="f-wbs" type="checkbox" /> Hide WBS</label>
+				<label><input id="f-swap" type="checkbox" /> Hide swap only</label>
+				<label><input id="f-temp" type="checkbox" /> Hide temporary</label>
+				<label title="Flats that meet all your rules for an automatic message"><input id="f-ideal" type="checkbox" /> Only ideal</label>
+				<label>
+					Show
+					<select id="f-status">
+						<option value="open">new + saved</option>
+						<option value="saved">saved</option>
+						<option value="contacted">contacted</option>
+						<option value="hidden">hidden</option>
+						<option value="all">all</option>
+					</select>
+				</label>
+				<input id="f-text" type="search" placeholder="Search title or area" />
+				<span id="count" class="muted"></span>
+			</div>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Photos</th>
+							<th>Flat</th>
+							<th data-sort="rentWarm">Warm rent</th>
+							<th data-sort="sizeM2">Size</th>
+							<th>Area</th>
+							<th data-sort="bikeMin">To office</th>
+							<th>Furnished</th>
+							<th>Available</th>
+							<th>Notes</th>
+							<th data-sort="postedAt">Posted</th>
+						</tr>
+					</thead>
+					<tbody id="rows"></tbody>
+				</table>
+			</div>
+		</main>
+
+		<!-- Read-only: messages sent to advertisers and their replies. -->
+		<main id="messages-view" class="view inbox" hidden>
+			<div id="thread-list" class="thread-list"></div>
+			<div id="conversation" class="conversation"></div>
+		</main>
+
+		<div id="gallery" class="gallery" hidden>
+			<div class="gallery-frame"><img id="gallery-image" alt="" /></div>
+			<button id="gallery-prev" class="gallery-side left" title="Previous photo (←)">◀</button>
+			<button id="gallery-next" class="gallery-side right" title="Next photo (→)">▶</button>
+			<div class="bar">
+				<span id="gallery-counter"></span>
+				<a id="gallery-link" target="_blank" rel="noopener">Open the ad</a>
+				<button id="gallery-close">Close (Esc)</button>
+			</div>
+		</div>
+
+		<script>
+			const DAY = 24 * 60 * 60 * 1000;
+			const BAD_FLAGS = ["no Anmeldung", "swap only", "WBS needed", "ad deleted", "scam risk", "ground floor", "wanted ad"];
+			const GOOD_FLAGS = ["couples ok", "ideal"];
+
+			let state = { maxRentWarm: 1500, office: { name: "", lat: 0, lon: 0 }, running: false, listings: [], sources: {}, messages: [], messagesError: null };
+			// Messages by listing id, oldest first. Rebuilt on each render.
+			let threads = new Map();
+			let sort = { key: "postedAt", desc: true };
+			let gallery = { listing: null, index: 0 };
+			// The photo each row shows, by listing id. It survives the table refresh every 30 s.
+			const photoIndex = {};
+
+			const filters = {
+				rent: 1500,
+				size: 40,
+				bike: 35,
+				age: 7,
+				furnished: false,
+				rooms: true,
+				wbs: true,
+				swap: true,
+				temp: false,
+				ideal: false,
+				status: "open",
+				text: "",
+			};
+			// Filters are a per-browser convenience only. Until you change one, rent, size and bike follow your
+			// config (see load), so they hide no ideal flat.
+			let ownFilters = false;
+			try {
+				const saved = localStorage.getItem("filters");
+				ownFilters = saved !== null;
+				Object.assign(filters, JSON.parse(saved || "{}"));
+			} catch {}
+			// Alerts too: whether they are on, and the ideal flats already alerted.
+			const alerts = { on: false, done: new Set() };
+			try {
+				alerts.on = localStorage.getItem("alerts") === "on";
+				alerts.done = new Set(JSON.parse(localStorage.getItem("alerted") || "[]"));
+			} catch {}
+			function save_alerts() {
+				try {
+					localStorage.setItem("alerts", alerts.on ? "on" : "off");
+					localStorage.setItem("alerted", JSON.stringify([...alerts.done]));
+				} catch {}
+			}
+
+			const $ = (id) => document.getElementById(id);
+			const escape = (text) =>
+				String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+			const euro = (n) => (n === null ? "?" : n.toLocaleString("de-DE"));
+			const date = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE") : "");
+
+			function ago(iso) {
+				const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+				if (minutes < 60) return `${minutes} min ago`;
+				if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+				return `${Math.round(minutes / 1440)} days ago`;
+			}
+
+			function bind_filters() {
+				const inputs = { rent: "f-rent", size: "f-size", bike: "f-bike", age: "f-age", furnished: "f-furnished", rooms: "f-rooms", wbs: "f-wbs", swap: "f-swap", temp: "f-temp", ideal: "f-ideal", status: "f-status", text: "f-text" };
+				for (const [key, id] of Object.entries(inputs)) {
+					const input = $(id);
+					if (input.type === "checkbox") input.checked = filters[key];
+					else input.value = filters[key];
+					input.addEventListener("input", () => {
+						filters[key] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+						ownFilters = true;
+						try {
+							localStorage.setItem("filters", JSON.stringify(filters));
+						} catch {}
+						render();
+					});
+				}
+			}
+
+			function visible(listing) {
+				// "#flats/<id>,<id>" shows only these flats, whatever the filters: agents link the flats they write about.
+				// The "Flats" tab ("#") shows all again.
+				if (location.hash.startsWith("#flats/")) return decodeURIComponent(location.hash.slice(7)).split(",").includes(listing.id);
+				if (filters.status === "open" && !["new", "saved"].includes(listing.status)) return false;
+				if (!["open", "all"].includes(filters.status) && listing.status !== filters.status) return false;
+				// Old offers disappear, but saved and contacted flats always stay.
+				const kept = ["saved", "contacted"].includes(listing.status);
+				if (!kept && filters.age && Date.now() - new Date(listing.postedAt).getTime() > filters.age * DAY) return false;
+				if (listing.rentWarm !== null && filters.rent && listing.rentWarm > filters.rent) return false;
+				// For a WG room the size is only the room, so the minimum applies to whole flats.
+				if (listing.kind === "flat" && listing.sizeM2 !== null && filters.size && listing.sizeM2 < filters.size) return false;
+				// Unknown distance stays visible, so no flat is lost because geocoding failed.
+				if (listing.bikeMin !== null && filters.bike && listing.bikeMin > filters.bike) return false;
+				if (filters.furnished && !listing.flags.includes("furnished")) return false;
+				if (!filters.rooms && listing.kind === "room") return false;
+				if (filters.wbs && listing.flags.includes("WBS needed")) return false;
+				if (filters.swap && listing.flags.includes("swap only")) return false;
+				if (filters.temp && listing.flags.includes("temporary")) return false;
+				if (filters.ideal && listing.idealMisses.length > 0) return false;
+				const text = filters.text.trim().toLowerCase();
+				if (text && !`${listing.title} ${listing.address}`.toLowerCase().includes(text)) return false;
+				return true;
+			}
+
+			function compare(a, b) {
+				const x = a[sort.key];
+				const y = b[sort.key];
+				// Missing values always go last.
+				if (x === null) return 1;
+				if (y === null) return -1;
+				const result = x < y ? -1 : x > y ? 1 : 0;
+				return sort.desc ? -result : result;
+			}
+
+			function flag_badge(flag) {
+				const tone = BAD_FLAGS.includes(flag) ? "bad" : GOOD_FLAGS.includes(flag) ? "good" : "warn";
+				return `<span class="badge ${tone}">${escape(flag)}</span>`;
+			}
+
+			function status_button(listing, status, label, title) {
+				const on = listing.status === status;
+				// Clicking an active button sets the listing back to "new".
+				return `<button class="${on ? "on" : ""}" title="${title}" data-id="${escape(listing.id)}" data-status="${on ? "new" : status}">${label}</button>`;
+			}
+
+			const image_url = (listing, index) => `/images/${listing.id.replace(":", "_")}/${listing.images[index]}`;
+
+			function render_row(listing) {
+				const fresh = listing.status === "new" && Date.now() - new Date(listing.firstSeenAt).getTime() < DAY;
+				const count = listing.images.length;
+				const index = (photoIndex[listing.id] ?? 0) % Math.max(count, 1);
+				const arrows =
+					count > 1
+						? `<button class="photo-side left" data-photo-step="-1" data-photo="${escape(listing.id)}" title="Previous photo">◀</button>
+							<button class="photo-side right" data-photo-step="1" data-photo="${escape(listing.id)}" title="Next photo">▶</button>`
+						: "";
+				const photo = count
+					? `<div class="photo">
+							<button class="photo-open" data-gallery="${escape(listing.id)}" title="Open the photos">
+								<img src="${image_url(listing, index)}" alt="" loading="lazy" /></button>
+							${arrows}<span class="count">📷 ${index + 1} / ${count}</span></div>`
+					: `<div class="photo no-photo">No photos</div>`;
+				const rent = listing.rentWarmEstimated
+					? `<span title="Estimate: cold rent ${euro(listing.rentCold)} € + about 3 €/m² service costs">~${euro(listing.rentWarm)} €</span>`
+					: `${euro(listing.rentWarm)} €`;
+				const kind = listing.kind === "room" ? "WG room" : listing.rooms ? `${listing.rooms} ${listing.rooms === 1 ? "room" : "rooms"}` : "flat";
+				const available = [date(listing.availableFrom), date(listing.availableTo)].filter(Boolean).join(" – ");
+				// Bike route from the flat's point (the same point the times use) to the office. Google lets you switch to walking.
+				const route = `https://www.google.com/maps/dir/?api=1&origin=${listing.lat},${listing.lon}&destination=${state.office.lat},${state.office.lon}&travelmode=bicycling`;
+				const office =
+					listing.bikeMin === null
+						? "?"
+						: `🚲 ${listing.bikeMin} min<br />🚶 ${listing.walkMin ?? "?"} min<br /><span class="muted">${listing.distanceKm} km</span>
+							<br /><a href="${escape(route)}" target="_blank" rel="noopener" title="Route in Google Maps">🗺 Route</a>`;
+				// Sites show "furnished" only in the title. "not stated" does not mean unfurnished.
+				const furnished = listing.flags.includes("furnished")
+					? `<span class="badge good">yes</span>`
+					: `<span class="muted">not stated</span>`;
+				const notes = [
+					listing.idealMisses.length === 0 ? "ideal" : null,
+					listing.floor === "ground" ? "ground floor" : null,
+					...listing.flags.filter((flag) => flag !== "furnished"),
+				]
+					.filter(Boolean)
+					.map(flag_badge)
+					.join("");
+				const messageCount = threads.get(listing.id)?.length ?? 0;
+				const messages = messageCount
+					? ` · <a href="#messages/${escape(encodeURIComponent(listing.id))}">💬 ${messageCount} ${messageCount === 1 ? "message" : "messages"}</a>`
+					: "";
+				return `<tr class="${fresh ? "fresh" : ""}">
+					<td>${photo}</td>
+					<td><a href="${escape(listing.url)}" target="_blank" rel="noopener">${escape(listing.title || "(no title)")}</a>
+						<div class="muted">${escape(listing.source)} · ${kind}${messages}</div>
+						<div class="actions">${status_button(listing, "saved", "★", "Save")} ${status_button(listing, "contacted", "✉", "I wrote to them")} ${status_button(listing, "hidden", "✕", "Hide")}</div></td>
+					<td class="num">${rent}</td>
+					<td class="num">${listing.sizeM2 === null ? "?" : `${listing.sizeM2} m²`}</td>
+					<td>${escape(listing.address)}${listing.postcode ? ` <span class="muted">${listing.postcode}</span>` : ""}</td>
+					<td class="num">${office}</td>
+					<td>${furnished}</td>
+					<td>${available}</td>
+					<td>${notes}</td>
+					<td class="num" title="Found by the radar ${new Date(listing.firstSeenAt).toLocaleString("de-DE")}">${ago(listing.postedAt)}</td>
+				</tr>`;
+			}
+
+			// One short chip per site the radar has read. The message of a site with an error goes on its own line under
+			// the chips.
+			function render_sources() {
+				const names = Object.keys(state.sources).sort();
+				const chips = names.map((name) => {
+					const source = state.sources[name];
+					return `<span class="source ${source.state}">
+						<b><a href="${escape(source.url)}" target="_blank" rel="noopener">${escape(name)}</a></b>
+						<span class="state">${source.state}</span>
+						<span class="muted">${source.count} · ${ago(source.checkedAt)}</span>
+					</span>`;
+				});
+				if (names.length === 0) chips.push(`<span class="source muted">No sources yet. See "Add your own sites" in the README.</span>`);
+				const problems = names
+					.filter((name) => state.sources[name].message)
+					.map((name) => `<div>${escape(name)}: ${escape(state.sources[name].message)}</div>`);
+				$("sources").innerHTML = chips.join("") + (problems.length ? `<div class="source-problems">${problems.join("")}</div>` : "");
+			}
+
+			// Read-only inbox: messages sent to advertisers and their replies, one conversation per flat, newest first.
+			// "#messages/<listing id>" opens one conversation; plain "#messages" opens the newest.
+			function render_messages() {
+				threads = new Map();
+				for (const message of state.messages ?? []) {
+					if (!threads.has(message.listingId)) threads.set(message.listingId, []);
+					threads.get(message.listingId).push(message);
+				}
+				const conversations = [...threads].sort(([, a], [, b]) => b.at(-1).at.localeCompare(a.at(-1).at));
+				const wanted = decodeURIComponent(location.hash.replace(/^#messages\/?/, ""));
+				const selected = threads.has(wanted) ? wanted : conversations[0]?.[0];
+				const flat = (id) => state.listings.find((item) => item.id === id);
+				const reply_summary = (messages) => {
+					const replies = messages.filter((message) => message.direction === "received").length;
+					return replies ? `${replies} ${replies === 1 ? "reply" : "replies"}` : "no reply yet";
+				};
+
+				const error = state.messagesError ? `<div class="messages-error">${escape(state.messagesError)}</div>` : "";
+				const items = conversations.map(([id, messages]) => {
+					const listing = flat(id);
+					const place = listing ? `${euro(listing.rentWarm)} € · ${listing.sizeM2 ?? "?"} m² · ${escape(listing.address)}` : "";
+					return `<a class="thread-item ${id === selected ? "on" : ""}" href="#messages/${escape(encodeURIComponent(id))}">
+						<div><b>${escape(listing?.title || id)}</b></div>
+						<div class="muted">${place}</div>
+						<div class="muted">${reply_summary(messages)} · ${date(messages.at(-1).at)}</div>
+					</a>`;
+				});
+				$("thread-list").innerHTML =
+					error + (items.join("") || `<div class="empty muted">No messages yet. The radar writes only to ideal flats.</div>`);
+
+				const messages = threads.get(selected);
+				if (!messages) {
+					$("conversation").innerHTML = "";
+					return;
+				}
+				const listing = flat(selected);
+				const head = listing
+					? `<a href="${escape(listing.url)}" target="_blank" rel="noopener"><b>${escape(listing.title || "(no title)")}</b></a>
+						<div class="muted">${escape(listing.source)} · ${euro(listing.rentWarm)} € warm · ${listing.sizeM2 ?? "?"} m² · ${escape(listing.address)} · ${reply_summary(messages)}</div>`
+					: `<b>${escape(selected)}</b> <div class="muted">${escape(messages[0].site)}</div>`;
+				const chat = messages
+					.map(
+						(message) => `<div class="chat-message ${message.direction}">
+							<div class="muted">${message.direction === "sent" ? "You" : escape(message.from)} → ${escape(message.to)} · ${new Date(message.at).toLocaleString("de-DE")}</div>
+							<div class="text">${escape(message.text)}</div>
+						</div>`,
+					)
+					.join("");
+				$("conversation").innerHTML = `<div class="conversation-head">${head}</div><div class="chat">${chat}</div>`;
+			}
+
+			function render() {
+				$("max-rent").textContent = euro(state.maxRentWarm);
+				$("office").textContent = state.office.name;
+				$("run-state").textContent = state.running ? "Checking sites…" : "";
+				const inbox = location.hash.startsWith("#messages");
+				$("flats-view").hidden = inbox;
+				$("messages-view").hidden = !inbox;
+				render_sources();
+				render_messages();
+				const rows = state.listings.filter(visible).sort(compare);
+				$("rows").innerHTML = rows.map(render_row).join("") || `<tr><td colspan="10" class="muted">No flats match the filters.</td></tr>`;
+				$("count").textContent = `${rows.length} of ${state.listings.length} shown`;
+				$("tab-flats").className = inbox ? "" : "on";
+				$("tab-flats").textContent = `Flats · ${rows.length}`;
+				$("tab-messages").className = inbox ? "on" : "";
+				$("tab-messages").textContent = `Messages · ${threads.size}`;
+				for (const th of document.querySelectorAll("th[data-sort]")) {
+					th.textContent = th.textContent.replace(/ [▲▼]$/, "") + (th.dataset.sort === sort.key ? (sort.desc ? " ▼" : " ▲") : "");
+				}
+			}
+
+			async function load() {
+				try {
+					state = await (await fetch("/api/state")).json();
+				} catch {
+					$("run-state").textContent = "The radar is not running.";
+					return;
+				}
+				if (!ownFilters) {
+					Object.assign(filters, { rent: state.maxRentWarm, size: state.minSizeM2, bike: state.maxBikeMin });
+					for (const key of ["rent", "size", "bike"]) $(`f-${key}`).value = filters[key];
+				}
+				render();
+				alert_new_ideal_flats();
+			}
+
+			async function post(url, body) {
+				await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+			}
+
+			// Browser alerts for each new ideal flat while this tab is open.
+			function alert_new_ideal_flats() {
+				$("alerts").hidden = !("Notification" in window);
+				$("alerts").textContent = alerts.on ? "🔔 Alerts on" : "🔕 Alerts off";
+				if (!alerts.on || $("alerts").hidden || Notification.permission !== "granted") return;
+				for (const listing of state.listings) {
+					if (listing.idealMisses.length > 0 || alerts.done.has(listing.id)) continue;
+					alerts.done.add(listing.id);
+					const place = `${listing.address} · 🚲 ${listing.bikeMin} min`;
+					const body = `${euro(listing.rentWarm)} € warm · ${listing.sizeM2} m² · ${place}`;
+					const notification = new Notification("New ideal flat", { body, tag: listing.id });
+					notification.onclick = () => window.open(listing.url, "_blank");
+				}
+				save_alerts();
+			}
+
+			function show_gallery() {
+				const { listing, index } = gallery;
+				$("gallery").hidden = !listing;
+				if (!listing) return;
+				$("gallery-image").src = image_url(listing, index);
+				$("gallery-counter").textContent = `${index + 1} / ${listing.images.length}`;
+				$("gallery-prev").hidden = $("gallery-next").hidden = listing.images.length < 2;
+				$("gallery-link").href = listing.url;
+			}
+
+			function move_gallery(step) {
+				const count = gallery.listing.images.length;
+				gallery.index = (gallery.index + step + count) % count;
+				// The row shows the same photo after the gallery closes.
+				photoIndex[gallery.listing.id] = gallery.index;
+				show_gallery();
+			}
+
+			function close_gallery() {
+				gallery.listing = null;
+				show_gallery();
+				render();
+			}
+
+			$("gallery-prev").addEventListener("click", () => move_gallery(-1));
+			$("gallery-next").addEventListener("click", () => move_gallery(1));
+			$("gallery-close").addEventListener("click", close_gallery);
+			// A click on the dark background also closes the gallery.
+			$("gallery").addEventListener("click", (event) => {
+				if (event.target.closest("button, a")) return;
+				// The image fills the frame, and "contain" leaves dark bars around the photo. Only a click on the photo itself keeps it open.
+				const image = $("gallery-image");
+				if (event.target === image) {
+					const scale = Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight);
+					const onPhoto =
+						Math.abs(event.offsetX - image.clientWidth / 2) <= (image.naturalWidth * scale) / 2 &&
+						Math.abs(event.offsetY - image.clientHeight / 2) <= (image.naturalHeight * scale) / 2;
+					if (onPhoto) return;
+				}
+				close_gallery();
+			});
+			document.addEventListener("keydown", (event) => {
+				if (!gallery.listing) return;
+				if (event.key === "ArrowLeft") move_gallery(-1);
+				if (event.key === "ArrowRight") move_gallery(1);
+				if (event.key === "Escape") close_gallery();
+			});
+
+			$("rows").addEventListener("click", async (event) => {
+				const step = event.target.closest("button[data-photo-step]");
+				if (step) {
+					// Move through the photos in the table: change only this photo, not the whole table.
+					const listing = state.listings.find((item) => item.id === step.dataset.photo);
+					const count = listing.images.length;
+					const index = ((photoIndex[listing.id] ?? 0) + Number(step.dataset.photoStep) + count) % count;
+					photoIndex[listing.id] = index;
+					const cell = step.closest(".photo");
+					cell.querySelector("img").src = image_url(listing, index);
+					cell.querySelector(".count").textContent = `📷 ${index + 1} / ${count}`;
+					return;
+				}
+				const photo = event.target.closest("button[data-gallery]");
+				if (photo) {
+					const id = photo.dataset.gallery;
+					const listing = state.listings.find((item) => item.id === id);
+					// Same photo as the row shows (the row also wraps the index).
+					gallery = { listing, index: (photoIndex[id] ?? 0) % listing.images.length };
+					return show_gallery();
+				}
+				const button = event.target.closest("button[data-status]");
+				if (!button) return;
+				await post(`/api/listings/${encodeURIComponent(button.dataset.id)}/status`, { status: button.dataset.status });
+				await load();
+			});
+
+			$("run-now").addEventListener("click", async () => {
+				await post("/api/run");
+				await load();
+			});
+
+			$("alerts").addEventListener("click", async () => {
+				if (!alerts.on && (await Notification.requestPermission()) !== "granted") return;
+				alerts.on = !alerts.on;
+				// Turning alerts on must not alert for the ideal flats already in the table.
+				for (const listing of state.listings) if (alerts.on && listing.idealMisses.length === 0) alerts.done.add(listing.id);
+				save_alerts();
+				alert_new_ideal_flats();
+			});
+
+			// The tabs and the conversations are links, so the browser's Back button works too.
+			window.addEventListener("hashchange", render);
+
+			for (const th of document.querySelectorAll("th[data-sort]")) {
+				th.addEventListener("click", () => {
+					sort = { key: th.dataset.sort, desc: sort.key === th.dataset.sort ? !sort.desc : th.dataset.sort === "firstSeenAt" };
+					render();
+				});
+			}
+
+			bind_filters();
+			load();
+			setInterval(load, 30_000);
+		</script>
+	</body>
+</html>

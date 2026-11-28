@@ -1,0 +1,39 @@
+{
+	"browserEmail": "",
+	"browserId": "",
+	"port": 4477,
+	"gmailAccount": 0,
+	"office": {
+		"name": "Alexanderplatz",
+		"lat": 52.5219,
+		"lon": 13.4132
+	},
+	"keepMaxRentWarm": 1500,
+	"ideal": {
+		"moveInEarliest": "2027-03-01",
+		"moveInLatest": "2027-04-01",
+		"householdBlocks": ["women only", "two persons only"],
+		"flat": {
+			"maxRentWarm": 1300,
+			"minSizeM2": 40,
+			"maxBikeMin": 30,
+			"groundFloorOk": false
+		},
+		"shortLet": {
+			"maxRentWarm": 1200,
+			"maxBikeMin": 25,
+			"minMonths": 3
+		},
+		"room": {
+			"maxRentWarm": 700,
+			"maxWalkMin": 40,
+			"minMonths": 2
+		}
+	},
+	"instantSender": {
+		"enabled": false,
+		"model": "claude-sonnet-5-5",
+		"fromHour": 8,
+		"toHour": 23
+	}
+}

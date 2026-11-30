@@ -312,10 +312,6 @@ const FLAG_RULES: [string, RegExp, RegExp | null][] = [
 	["couples ok", /paar|couple/i, null],
 ];
 
-// Sites where anyone can post an ad. The price checks below run only for these sources: on sites of agencies and
-// housing companies, cheap old contracts are real. Add the name of each such source you write.
-const PRIVATE_SITES: SourceName[] = ["example-site"];
-
 // Warm rent per m² below this is among the cheapest few flats in Berlin. On the private sites, where anyone
 // can post, such a price is a common scam sign.
 const SCAM_PRICE_PER_M2 = 10;
@@ -353,7 +349,10 @@ export function enrich_listing(scraped: ScrapedListing, previous: Listing | unde
 		scraped.kind === "flat" && (ROOM_TITLE.test(scraped.title) || (description !== null && ROOM_TEXT.test(description)))
 			? "room"
 			: scraped.kind;
-	const privateSite = PRIVATE_SITES.includes(scraped.source);
+	// Sites where anyone can post an ad: the demo site, and the sources in privateSites of config.json (so no site name
+	// enters the repo). The price checks below run only for these: on sites of agencies and housing companies, cheap
+	// old contracts are real.
+	const privateSite = scraped.source === "example-site" || settings.privateSites.includes(scraped.source);
 	const pricePerM2 = rentWarm !== null && scraped.sizeM2 ? rentWarm / scraped.sizeM2 : null;
 	const cheap = pricePerM2 !== null && pricePerM2 < SCAM_PRICE_PER_M2;
 	if (privateSite && kind === "flat" && cheap && !flags.includes("swap only") && !flags.includes("scam risk")) {

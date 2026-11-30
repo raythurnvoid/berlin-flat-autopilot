@@ -15,6 +15,10 @@ For a user on Windows with T3 Code. Run commands from the repo folder unless a l
   - `data/messages.json`: the message log. `data/images/<id with ":" as "_">/<n>.<ext>`: photos, up to 10 per flat.
   - `data/geocode-cache.json`, `data/inbox-seen.json`.
   - `sites.md`: the agents' notes about each site the user uses.
+  - `sources/<site>.ts`: the code that reads each site (`src/sources/load.ts` loads them at start; test one with
+    `pnpm run try-source <name>`). `inbox/<site>.ts`: optional inbox readers for `inbox-diff`. Site code lives only
+    here, never in the repo.
+  - `demo-site/`: the demo site's messages (`messages.json`) and its start time, in demo mode.
   - `logs/radar.log` (the radar), `logs/sender.log` (the instant sender), `logs/agent-scans.md` (the scan journal),
     `logs/send-lock.txt` (another agent is sending), `logs/claims/`, `logs/contact-skips.md` (flats not written to).
   - `scans/scan-<date>/`: the run folder of each scan (briefs, worker folders, reports). `scratch/`: other agent
@@ -41,30 +45,32 @@ For a user on Windows with T3 Code. Run commands from the repo folder unless a l
 
 ## Start and stop the radar
 
-- Start: `vp env exec pnpm start` (or `pnpm start` when pnpm is on the PATH). It prints `Dashboard:
-  http://127.0.0.1:<port>` and runs at once. Stop: Ctrl+C in that terminal. The commands in this file use 4477,
-  the default `port` in `config.json`: if you changed it, use your port.
-- The radar writes its log to its output. `health` reads `logs/radar.log`, so send the output there. From
-  PowerShell, let `cmd` do the redirect (PowerShell 5.1 writes `>>` as UTF-16):
+- **Start:** `vp env exec pnpm run radar:start` (or `pnpm run radar:start` without Vite Plus). It starts the radar in
+  the background, with no window, and waits until the dashboard answers. In demo mode (`demoSite.enabled`) it starts
+  the demo site first. They keep running after the terminal or the chat closes: on Windows, Windows itself (WMI)
+  starts them, so they are not in the agent's process tree. The output goes to `logs/radar.log` (and
+  `logs/demo-site.log`), the process ids to `logs/radar.pid` (and `demo-site.pid`). `health` and the scans
+  read `radar.log`.
+- **Stop:** `vp env exec pnpm run radar:stop`. It stops only the processes `radar:start` started (it checks the
+  command line of each saved process id), never their trees.
+- **Status:** `vp env exec pnpm run radar:status` says for each one: running, starting or stuck, or not running.
+- **For a test,** run `vp env exec pnpm start` in a terminal: it prints `Dashboard: http://127.0.0.1:<port>` and its
+  errors there. Stop it with Ctrl+C. The commands in this file use 4477, the default `port` in `config.json`: if
+  you changed it, use your port.
+- `config.json` and the files in `<personal>/sources/` are read only at start. Restart (`radar:stop`, then
+  `radar:start`) after every change to them or to `src/`. To know if a `src/` change is loaded, compare the start
+  time of the radar's node process (`CreationDate`) with the time of the change.
+- **Optional: start at logon.** The radar stops when the PC restarts. A Windows Scheduled Task
+  `berlin-flat-autopilot` can run `radar:start` at each logon. Ask the user before you make it. In the repo folder:
 
   ```powershell
-  cmd /c 'vp env exec pnpm start >> ..\<repo folder name>-personal\logs\radar.log 2>&1'
-  ```
-
-- `config.json` is read only at start. Restart after every change to it or to `src/`. To know if a `src/` change is
-  loaded, compare the start time of the radar's node process (`CreationDate`) with the time of the change.
-- **Optional: start at logon.** A Windows Scheduled Task `berlin-flat-autopilot` runs the same command at logon.
-  Ask the user before you make it. Example (in the repo folder; it opens a console window that must stay open):
-
-  ```powershell
-  $vp = (Get-Command vp).Source
-  $arg = "/c `"`"$vp`" env exec node src/main.ts >> ..\<repo folder name>-personal\logs\radar.log 2>&1`""
-  $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $arg -WorkingDirectory $PWD.Path
+  $cmd = if (Get-Command vp -ErrorAction SilentlyContinue) { 'vp env exec pnpm run radar:start' } else { 'pnpm run radar:start' }
+  $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $cmd" -WorkingDirectory $PWD.Path
   Register-ScheduledTask -TaskName berlin-flat-autopilot -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME)
   ```
 
-  Start and stop it with `Start-ScheduledTask -TaskName berlin-flat-autopilot` and `Stop-ScheduledTask`.
-  `Get-ScheduledTaskInfo` shows `LastTaskResult` (267009 = running, 1 = failed).
+  The task ends after the start; the radar keeps running. Run it now with `Start-ScheduledTask -TaskName
+  berlin-flat-autopilot`. Remove it with `Unregister-ScheduledTask -TaskName berlin-flat-autopilot`.
 
 ## Restarting safely
 
@@ -75,12 +81,11 @@ For a user on Windows with T3 Code. Run commands from the repo folder unless a l
   list`, then the radar.
 - A relay that is a child of the old radar can keep `radar.log` open. Then the new start exits at once with result 1
   and no log line. Check the file lock before you retry; restarting the relay needs the user's OK first.
-- Restart steps: find the owner of the port (`(Get-NetTCPConnection -LocalPort 4477).OwningProcess`; with `-State
-  Listen` it can find nothing), read its full command line and parent, and stop only that verified radar process
-  with `Stop-Process -Id <PID>`. Other projects can also run a `src/main.ts`. Then start again. With the task:
-  `Stop-ScheduledTask` can leave node running (the next start fails with `EADDRINUSE`), so stop the verified PID
-  first, then `Stop-ScheduledTask` and `Start-ScheduledTask`. If the task stays "Running" with no node child, stop
-  and start it again.
+- Restart steps: `radar:stop`, then `radar:start`. A radar started another way (by hand, or an older logon task
+  that ran `src/main.ts` itself) has no pid file: find the owner of the port (`(Get-NetTCPConnection -LocalPort
+  4477).OwningProcess`; with `-State Listen` it can find nothing), read its full command line and parent, and stop
+  only that verified radar process with `Stop-Process -Id <PID>`. Other projects can also run a `src/main.ts`. Then
+  start it with `radar:start`.
 - After a start, check that exactly one node runs `src/main.ts` from this repo and owns the port, and that a
   `Dashboard:` line shows. Read `radar.log` for about 4 minutes: if a stack trace shows, start again.
 - With the PC at 100% CPU, a start can take up to 15 minutes. Wait before you retry: a second start while the first

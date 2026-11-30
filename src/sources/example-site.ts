@@ -8,24 +8,30 @@ import {
 	type ScrapedListing,
 } from "../listing.ts";
 
-// A made-up site, "example-rentals.test", that shows how a source works. The .test domain never exists, and the
-// entry in SOURCES (src/main.ts) is off. Copy this file for each site you use (README, "Add your own sites"), and
-// follow the site's terms.
+// A made-up site that shows how a source works. The demo site (`pnpm run demo-site`, src/demo-site.ts) serves it on
+// this PC, with fake ads and fake landlords. The source is on only in demo mode (demoSite in config.json). Write a
+// source like it for each site you use, in your personal folder (README, "Add your own sites"), and follow the
+// site's terms.
 //
 // A source has two parts:
-// - this file: pure functions that turn the site's pages into ScrapedListing[] and AdCheck. They make no requests,
-//   so a test can feed them small made-up markup (sources.test.ts);
-// - its entry in SOURCES (src/main.ts): it loads the pages and calls these functions.
-export const EXAMPLE_SITE_URL = "https://example-rentals.test/berlin/flats?sort=newest";
+// - pure functions that turn the site's pages into ScrapedListing[] and AdCheck. They make no requests, so a test
+//   can feed them small made-up markup (sources.test.ts);
+// - the source entry (all_sources in src/sources/load.ts): it loads the pages and calls these functions.
+
+// The demo site's search page (demoSite.port in config.json).
+export function example_site_url(port: number) {
+	return `http://127.0.0.1:${port}/berlin/flats?sort=newest`;
+}
 
 // A card on the search page looks like this:
-//   <article class="offer" data-id="123" data-kind="flat">
+//   <article class="offer" data-id="123" data-kind="flat" data-lat="52.5306" data-lon="13.4122">
 //     <a href="/offers/123">Bright 2 rooms with balcony</a>
 //     <span class="rent">1.150 € warm</span> <span class="size">60 m²</span> <span class="rooms">2 rooms</span>
 //     <span class="place">Musterweg 4, 10119 Mitte</span> <span class="free">01.03.2027</span>
 //     <span class="posted">Heute, 12:53</span> <img src="https://example-rentals.test/img/123-1.jpg">
 //   </article>
-export function parse_example_site(html: string, now = new Date()): ScrapedListing[] {
+// Links on the page are relative to searchUrl. The coordinates are optional.
+export function parse_example_site(html: string, searchUrl: string, now = new Date()): ScrapedListing[] {
 	const listings: ScrapedListing[] = [];
 	for (const card of html.split('<article class="offer"').slice(1)) {
 		const field = (name: string) => {
@@ -39,10 +45,12 @@ export function parse_example_site(html: string, now = new Date()): ScrapedListi
 		const rent = field("rent");
 		const place = field("place");
 		const kind = card.includes('data-kind="room"') ? "room" : "flat";
+		const lat = card.match(/data-lat="([\d.]+)"/)?.[1];
+		const lon = card.match(/data-lon="([\d.]+)"/)?.[1];
 		listings.push({
 			source: "example-site",
 			sourceId: id,
-			url: new URL(link[1]!, EXAMPLE_SITE_URL).href,
+			url: new URL(link[1]!, searchUrl).href,
 			title: decode_html(link[2]!).trim(),
 			kind,
 			// The site says if a price is warm or cold. With only the cold rent, the radar estimates the warm rent.
@@ -53,9 +61,9 @@ export function parse_example_site(html: string, now = new Date()): ScrapedListi
 			// "Musterweg 4, 10119 Mitte" -> "Musterweg 4, Mitte" and "10119". The district goes last.
 			address: place.replace(/\b\d{5}\s*/, ""),
 			postcode: place.match(/\b\d{5}\b/)?.[0] ?? null,
-			// No coordinates on the card: the radar looks up the address (src/geocode.ts).
-			lat: null,
-			lon: null,
+			// A card with no coordinates: the radar looks up the address (src/geocode.ts).
+			lat: lat && lon ? Number(lat) : null,
+			lon: lat && lon ? Number(lon) : null,
 			availableFrom: german_date_to_iso(field("free")),
 			availableTo: null,
 			floor: null,

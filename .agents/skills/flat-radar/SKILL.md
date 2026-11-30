@@ -1,18 +1,19 @@
 ---
 name: flat-radar
-description: Run, check, fix and improve the Berlin flat autopilot (this repo) - the radar app that reads the rental sites the user added, the instant sender that writes to a new ideal flat within minutes, the scheduled scan that splits the sites over parallel workers, and the lead agent the user talks to. Holds what earlier agents learned about the browser setup (Playwriter, Edge), inboxes, message style, scam checks and Berlin renting terms. Use for any work on this repo, for a scheduled scan, for the instant sender, or when the user asks about flats, replies, calls or a contract.
+description: Run, check, fix and improve the Berlin flat autopilot (this repo) - the radar app that reads the rental sites the user added, the instant sender that writes to a new ideal flat within minutes, the scheduled scan that splits the sites over parallel workers, and the lead agent the user talks to. Holds what earlier agents learned about the browser setup (Playwriter, Edge), inboxes, message style, scam checks and Berlin renting terms. Use for any work on this repo, to set it up for a user (references/setup.md), for a scheduled scan, for the instant sender, or when the user asks about flats, replies, calls or a contract.
 ---
 
 # Berlin Flat Autopilot
 
 The system has four parts:
 
-- **The radar** (the app, no AI) reads the user's rental sites every 15 minutes (one source per site, `SOURCES` in
-  `src/main.ts`) and shows the flats on a dashboard at
+- **The radar** (the app, no AI) reads the user's rental sites every 15 minutes (one source file per site in
+  `<personal>/sources/`, loaded by `src/sources/load.ts`) and shows the flats on a dashboard at
   http://127.0.0.1:4477. An ad that meets every rule in `config.json` is **ideal**. 4477 is the default `port` in
-  `config.json`: if you changed it, use your port in every command below.
-- **The instant sender** is a short AI run (`claude -p`) that the radar starts when it finds a new ideal flat. It
-  writes the first message within minutes ("Instant send").
+  `config.json`: if you changed it, use your port in every command below. It runs in the background
+  (`pnpm run radar:start`, `radar:stop`, `radar:status`).
+- **The instant sender** is a short AI run (`claude -p` or `codex exec`, as the user chose) that the radar starts
+  when it finds a new ideal flat. It writes the first message within minutes ("Instant send").
 - **The scan agent** is a T3 Code scheduled task that runs "Scheduled scan" a few times a day. It splits the sites
   over parallel **workers** that send first messages, read every inbox and answer replies.
 - **The lead agent** is the one T3 Code thread the user talks to. It tells the user what needs a decision and turns
@@ -30,7 +31,13 @@ agents may use), `message-template.md`, `sites.md` (the notes about each site th
 `contacts.md` (phone numbers of flat contacts), `viewings.md` (booked calls), `data/` (`listings.json`,
 `messages.json`, `images/`, `inbox-seen.json`), `logs/`
 (`radar.log`, `sender.log`, `agent-scans.md` = the scan journal, `send-lock.txt`, `claims/`, `open-leads.md`),
-`accounts/` and `documents/`. Never commit anything from it.
+`sources/` (the code that reads each site), `inbox/` (optional inbox readers), `accounts/` and `documents/`. Never
+commit anything from it. All site-specific code and notes live there, never in the repo: the repo names no real
+site.
+
+**Demo mode.** With `demoSite.enabled` in `config.json`, the built-in `example-site` source reads the demo site
+(`src/demo-site.ts`), a fake rental site on this PC with fake landlords who answer. Its `sites.md` section says how
+to read, send and answer there (plain HTTP, no browser). Treat it like any other site.
 
 ## What to read
 
@@ -38,6 +45,7 @@ Read only the file you need. Search it by keyword when it is long.
 
 | File                                                   | Read it when you                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------ |
+| [references/setup.md](references/setup.md)             | set up the autopilot for a user, or add a site               |
 | `<personal>/config.json` and `src/settings.ts`         | need the user's rules (rent, size, distance, dates)          |
 | [references/search.md](references/search.md)           | need to know what the user looks for and how ideal works     |
 | `<personal>/sites.md`                                  | send, read an inbox, fix a source, or a site looks different |
@@ -82,6 +90,9 @@ vp env exec pnpm run health
 It prints, per site: the last state, how many cards it found and kept, the share of kept flats with missing size,
 rooms, post date, place or photos, the problems in the log of the last 24 hours, and the disk use of photos. A
 number that is worse than before, or a source in `error`, is the first thing to look at.
+
+When something about the setup looks wrong (the radar does not start, the browser or the sender CLI is missing),
+run `vp env exec pnpm run doctor`. It prints one line per check, with the fix for each failed one.
 
 ## Learn and save (do this in every session)
 
@@ -301,7 +312,8 @@ not only those of your own run. The steps:
      Write and ask rather than skip a flat for a missing fact. **WG rooms and short WG sublets:** the first question
      is whether the Anmeldung is possible; send no documents and book no call before a written yes, because most
      short sublets do not allow it.
-   - **Send** through the site's own contact form in the user's Edge profile with Playwriter (`browser.md`). First
+   - **Send** through the site's own contact form in the user's Edge profile with Playwriter (`browser.md`), unless
+     the site's notes say otherwise (the demo site takes plain HTTP requests). First
      list the open tabs (`context.pages()` URLs): the page you need (a login, an ad) is often already open; use it as
      it is. Form notes per site are in `<personal>/sites.md`. Check the success page before any retry, so a flat
      never gets two messages. A robot check, a login page, or a form that needs an upload or a new account: skip the
@@ -324,8 +336,8 @@ not only those of your own run. The steps:
      and read its last message: a reply can sit in an old email thread or a chat the list does not show. A call due
      within 3 hours that still has no OK: send one short follow-up ("passt es heute um 18 Uhr per Videocall?") and
      report it.
-   - **Open only the chats that changed.** For every inbox with a reader in `src/lane/inbox-diff.ts` (Gmail, and the
-     site inboxes the user added), read the list with
+   - **Open only the chats that changed.** For every inbox with a reader (Gmail in `src/lane/inbox-diff.ts`, and the
+     site readers the user added in `<personal>/inbox/`), read the list with
      `bash <repo>/src/lane/lane.sh inbox-diff <site> --waiting "<name>;<name>"`. It compares each row
      with `data/inbox-seen.json` and the message log, and prints the chats to open: row changed, last message not
      recorded, on the waiting list, or a 24 h follow-up due. Once a day per site it does a full pass and prints every
@@ -515,7 +527,7 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
     or reuse your own tab), `pw run <file.js> [name=value ...]` or `pw eval '<code>'` (page code; both first bring
     your tab to the front), `pw end` (close your tab and delete your session);
   - `inbox-diff <site> [--waiting "a;b"]` and `inbox-diff <site> --save` (step 5; `gmail`, plus the site readers
-    the user added in `src/lane/inbox-diff.ts`);
+    the user added in `<personal>/inbox/<site>.ts`);
   - `lane-record <file>` (record messages from a JSON array file; marks sent flats `contacted`);
   - `mail-unread <thread id> [--dry]` (set a Gmail thread unread again; ids from `inbox-diff gmail`). Give one
     thread id per call: the tool takes several, but ticking several rows at once failed (`browser.md`, Gmail).
@@ -586,10 +598,12 @@ agent's advice counts as the user's: bring the evidence and propose the change.
 
 ## Instant send
 
-When a radar run finds new ideal flats, the app (`src/sender.ts`) starts one Claude Code run, `claude -p`, for at
-most 8 of them, sorted as step 4's "Who" says. It needs Claude Code installed and signed in on this PC. It is off
-until the user sets `instantSender.enabled` to `true` in `config.json`; `instantSender.model`, `fromHour` and
-`toHour` (the PC's time) set the model and the hours. The run has all permissions and a 45-minute limit. Its output
+When a radar run finds new ideal flats, the app (`src/sender.ts`) starts one agent run for at most 8 of them, sorted
+as step 4's "Who" says: Claude Code (`claude -p`) or Codex (`codex exec`), as `instantSender.provider` says. That CLI
+must be installed as a native program and signed in on this PC (`pnpm run doctor` checks it). It is off until the
+user sets `instantSender.enabled` to `true` in `config.json`; `instantSender.model` (a model of that provider),
+`fromHour` and `toHour` (the PC's time) set the model and the hours. The run has all permissions and a 45-minute
+limit. Its output
 goes to `<personal>/logs/sender.log`. Landlords answer the first people who write, so a first message within minutes
 matters more than at the next scan.
 
@@ -598,7 +612,7 @@ matters more than at the next scan.
    You start in the repo folder: make `<personal>/scratch/instant-<time>/` and write every working file (message
    JSON, scripts, screenshots) there, with absolute paths. Start your Playwriter session from that folder with
    `bash <repo>/src/lane/lane.sh pw new instant` (tab group `scan-instant`), use the toolkit of "Workers", and end
-   with `pw end`.
+   with `pw end`. When every flat is on a site whose notes need no browser (the demo site), skip the session.
 2. For each listing id in the prompt: read it from `/api/state`. Skip it if it is no longer `new`, its `idealMisses`
    is not empty, it has a `sent` message, or it has a skip line. Then do step 4 for it: review the floor and the
    warm rent (step 3) when needed, skip from the stored data when you can, read the ad, skip and hide, write the

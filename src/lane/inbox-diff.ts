@@ -2,13 +2,14 @@
 // after `lane.sh pw new`:
 //   bash <main checkout>/src/lane/lane.sh inbox-diff <site> [--waiting "name;name"]   read the list, print what to open
 //   bash <main checkout>/src/lane/lane.sh inbox-diff <site> --save                    after you read those chats
-// Sites: the keys of SITES below (gmail, plus a reader for each site inbox you add). A chat is opened when its row
+// Sites: gmail, plus a reader for each site inbox you add in <personal>/inbox/<site>.ts. A chat is opened when its row
 // changed, its last message is not in messages.json, it is on the waiting list, a 24 h follow-up is due, or once a
 // day for the full pass.
 // --save stores the rows in data/inbox-seen.json. Run it only after you have read the chats it listed: a row
 // saved before that would hide a new reply from the next scan.
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { with_file_lock, write_file_safely } from "../file-lock.ts";
 import { full_pass_due, open_reasons, save_rows, type InboxRow, type InboxSeen } from "./inbox.ts";
 import { front, LANE_DIR, open_tab, pw, pw_value } from "./pw.ts";
@@ -21,9 +22,11 @@ const API = `http://127.0.0.1:${settings.port}`;
 type RawRow = { id: string; name: string; title: string; time: string | null; preview: string; count: number | null; ours: boolean };
 
 // Each reader is page code (a function source) that waits for the list and returns RawRow[]. To read the chat list
-// of a site you use, add an entry like gmail: the inbox URL, the page code that reads its rows, and how to open a
-// row (a URL, or what to click).
-const SITES: Record<string, { url: string; site: string; read: string; open: (row: RawRow) => string }> = {
+// of a site you use, write <personal>/inbox/<site>.ts (never in the repo): it default-exports an object like the
+// gmail entry, with the inbox URL, the site name used in messages.json, the page code that reads its rows, and how
+// to open a row (a URL, or what to click).
+type Reader = { url: string; site: string; read: string; open: (row: RawRow) => string };
+const SITES: Record<string, Reader> = {
 	gmail: {
 		// Only the Gmail account of the search (gmailAccount in config.json). This search shows fresh rows (browser.md).
 		url: `${GMAIL}#search/in%3Ainbox+newer_than%3A3d`,
@@ -49,9 +52,13 @@ const SITES: Record<string, { url: string; site: string; read: string; open: (ro
 
 const argv = process.argv.slice(2);
 const name = argv[0] ?? "";
-const site = SITES[name];
+const INBOX_DIR = path.join(PERSONAL_DIR, "inbox");
+const ownReader = path.join(INBOX_DIR, `${name}.ts`);
+const site: Reader | undefined =
+	SITES[name] ?? (/^[\w-]+$/.test(name) && fs.existsSync(ownReader) ? (await import(pathToFileURL(ownReader).href)).default : undefined);
 if (!site) {
-	console.log(`Give a site: inbox-diff.ts <${Object.keys(SITES).join(" | ")}> [--waiting "name;name"] [--save]`);
+	const own = fs.existsSync(INBOX_DIR) ? fs.readdirSync(INBOX_DIR).filter((file) => file.endsWith(".ts")).map((file) => file.slice(0, -3)) : [];
+	console.log(`Give a site: inbox-diff.ts <${[...Object.keys(SITES), ...own].join(" | ")}> [--waiting "name;name"] [--save]`);
 	process.exit(1);
 }
 if (!fs.existsSync(path.dirname(SEEN_FILE))) {

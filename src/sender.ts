@@ -24,12 +24,22 @@ export function new_ideal_flats(listings: Listing[]) {
 	);
 }
 
+// The command that runs the sender with the agent CLI the user chose. Nobody watches the run, so it has all
+// permissions and asks nothing. Both are native programs (.exe on Windows), so spawn finds them with no shell.
+function sender_command(provider: "claude" | "codex", model: string, prompt: string): [string, string[]] {
+	if (provider === "codex") {
+		// The config value is read as TOML; a plain word that is not TOML is used as text.
+		return ["codex", ["exec", "--model", model, "-c", "model_reasoning_effort=high", "--dangerously-bypass-approvals-and-sandbox", prompt]];
+	}
+	return ["claude", ["-p", prompt, "--model", model, "--effort", "high", "--dangerously-skip-permissions"]];
+}
+
 // Landlords answer the first people who write, so a new ideal flat gets a message within minutes, not at the next
-// scan. This starts one Claude Code run (`claude -p`) that follows the skill's "Instant send" section. Flats it skips
+// scan. This starts one agent run (Claude Code or Codex) that follows the skill's "Instant send" section. Flats it skips
 // for now (for example a login only the user can do) stay "new" for the next scan. The caller saves the store.
 export function start_sender(listings: Listing[], personalDir: string, repoDir: string) {
 	// No sends at night (instantSender.fromHour and toHour in config.json, the PC's time).
-	const { enabled, model, fromHour, toHour } = settings.instantSender;
+	const { enabled, provider, model, fromHour, toHour } = settings.instantSender;
 	const hour = new Date().getHours();
 	if (!enabled || sender || hour < fromHour || hour >= toHour) return;
 	const lock = path.join(personalDir, "logs", "send-lock.txt");
@@ -60,11 +70,8 @@ export function start_sender(listings: Listing[], personalDir: string, repoDir: 
 		ids;
 	const log = fs.openSync(path.join(personalDir, "logs", "sender.log"), "a");
 	fs.writeSync(log, `\n${now} start: ${ids}\n`);
-	const child = spawn(
-		"claude",
-		["-p", prompt, "--model", model, "--effort", "high", "--dangerously-skip-permissions"],
-		{ cwd: repoDir, stdio: ["ignore", log, log], windowsHide: true },
-	);
+	const [command, args] = sender_command(provider, model, prompt);
+	const child = spawn(command, args, { cwd: repoDir, stdio: ["ignore", log, log], windowsHide: true });
 	sender = child;
 	fs.closeSync(log);
 	const timer = setTimeout(() => child.kill(), TIME_LIMIT_MS);

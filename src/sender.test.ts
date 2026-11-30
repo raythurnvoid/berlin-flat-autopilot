@@ -44,6 +44,8 @@ const flat = (sourceId: string, extra: Partial<ScrapedListing> = {}) =>
 let child: EventEmitter & { kill: () => void };
 beforeEach(() => {
 	settings.instantSender.enabled = true;
+	settings.instantSender.provider = "claude";
+	settings.instantSender.model = "claude-sonnet-5-5";
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(new Date(2030, 0, 15, 19, 0));
 	child = Object.assign(new EventEmitter(), { kill: vi.fn() });
@@ -85,6 +87,24 @@ describe("start_sender", () => {
 		child.emit("exit", 0);
 		start_sender([flat("5")], dir, "C:/repo");
 		expect(spawn).toHaveBeenCalledTimes(2);
+	});
+
+	it("runs Codex instead when the user chose it", () => {
+		settings.instantSender.provider = "codex";
+		settings.instantSender.model = "gpt-test";
+		start_sender([flat("1")], dir, "C:/repo");
+		const [command, args, options] = vi.mocked(spawn).mock.calls[0]!;
+		expect(command).toBe("codex");
+		expect(args).toEqual([
+			"exec",
+			"--model",
+			"gpt-test",
+			"-c",
+			"model_reasoning_effort=high",
+			"--dangerously-bypass-approvals-and-sandbox",
+			expect.stringContaining('"Instant send" section for these new ideal flats: example-site:1'),
+		]);
+		expect(options).toMatchObject({ cwd: "C:/repo" });
 	});
 
 	it("takes the 8 newest flats per run and leaves the rest for the next run", () => {

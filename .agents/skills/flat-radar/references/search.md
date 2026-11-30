@@ -18,7 +18,9 @@ scan). Unknown facts (warm rent, size, street, move-in date, floor) never block:
 | Short let | `ideal.shortLet` {maxRentWarm, maxBikeMin, minMonths} | 1200 €, 25 min, 3 months |
 | Room in a shared flat (WG) | `ideal.room` {maxRentWarm, maxWalkMin, minMonths} | 700 €, 40 min on foot, 2 months |
 | Households that rule the user out | `ideal.householdBlocks` | women only, two persons only |
-| First message within minutes | `instantSender` {enabled, model, fromHour, toHour} | off, 8 to 23 |
+| First message within minutes | `instantSender` {enabled, provider, model, fromHour, toHour} | off, claude, 8 to 23 |
+| Sites where anyone can post (scam price checks) | `privateSites` | [] |
+| Try it with fake ads | `demoSite` {enabled, port} | off, 4480 |
 | Flags that always block | `BLOCKING_FLAGS` in `src/ideal.ts` | see below |
 | Facts the agents may share | `profile.md` | name, phone, household, documents |
 

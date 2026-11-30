@@ -5,6 +5,8 @@ import { check_example_site_ad, parse_example_site } from "./example-site.ts";
 
 // 10 Jan 2030, 14:00 local time.
 const NOW = new Date(2030, 0, 10, 14, 0);
+// Links on the page are relative to the search page.
+const SEARCH = "https://example-rentals.test/berlin/flats?sort=newest";
 
 describe("parse_example_site", () => {
 	const card = (id: string, inner: string, kind = "flat") =>
@@ -17,7 +19,7 @@ describe("parse_example_site", () => {
 			<span class="place">Musterweg 4, 10119 Mitte</span> <span class="free">01.03.2027</span>
 			<span class="posted">Heute, 12:53</span> <img src="https://example-rentals.test/img/1-1.jpg">`,
 		);
-		expect(parse_example_site(html, NOW)).toEqual([
+		expect(parse_example_site(html, SEARCH, NOW)).toEqual([
 			{
 				source: "example-site",
 				sourceId: "1",
@@ -44,11 +46,16 @@ describe("parse_example_site", () => {
 		]);
 	});
 
+	it("reads the coordinates when the card has them", () => {
+		const html = card("4", "").replace('data-kind="flat"', 'data-kind="flat" data-lat="52.5306" data-lon="13.4122"');
+		expect(parse_example_site(html, SEARCH, NOW)).toEqual([expect.objectContaining({ lat: 52.5306, lon: 13.4122 })]);
+	});
+
 	it("keeps a cold rent as cold, leaves missing facts null, and skips a broken card", () => {
 		const html =
 			card("2", `<span class="rent">600 € cold</span> <span class="place">Kreuzberg</span>`, "room") +
 			`<article class="offer" data-id="3">no link</article>`;
-		expect(parse_example_site(html, NOW)).toEqual([
+		expect(parse_example_site(html, SEARCH, NOW)).toEqual([
 			expect.objectContaining({
 				sourceId: "2",
 				kind: "room",

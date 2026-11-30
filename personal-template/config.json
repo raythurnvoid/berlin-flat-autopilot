@@ -30,8 +30,14 @@
 			"minMonths": 2
 		}
 	},
+	"privateSites": [],
+	"demoSite": {
+		"enabled": false,
+		"port": 4480
+	},
 	"instantSender": {
 		"enabled": false,
+		"provider": "claude",
 		"model": "claude-sonnet-5-5",
 		"fromHour": 8,
 		"toHour": 23

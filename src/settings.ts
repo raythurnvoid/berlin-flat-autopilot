@@ -63,10 +63,24 @@ const Settings = z.strictObject({
 				.prefault({}),
 		})
 		.prefault({}),
+	// Names of your sources on sites where anyone can post an ad (not only agencies or housing companies). Very cheap
+	// flats there get a scam warning (src/listing.ts).
+	privateSites: z.array(z.string()).default([]),
+	// The demo site (`pnpm run demo-site`): a fake rental site on this PC, to try the whole flow without real sites.
+	// enabled: true turns on the built-in example source, which reads it, and radar:start starts it too.
+	demoSite: z
+		.strictObject({
+			enabled: z.boolean().default(false),
+			port: z.number().int().default(4480),
+		})
+		.prefault({}),
 	// The instant sender writes the first message to a new ideal flat within minutes. Off until you turn it on.
 	instantSender: z
 		.strictObject({
 			enabled: z.boolean().default(false),
+			// The agent CLI that runs it: "claude" (Claude Code, `claude -p`) or "codex" (`codex exec`).
+			provider: z.enum(["claude", "codex"]).default("claude"),
+			// A model of that provider. With "codex", set a Codex model here.
 			model: z.string().default("claude-sonnet-5-5"),
 			// It sends only from fromHour to toHour, in the PC's time.
 			fromHour: z.number().default(8),

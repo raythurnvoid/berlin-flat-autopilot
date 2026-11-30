@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { drop_deleted_ads } from "./ad-checks.ts";
+import { USER_AGENT } from "./fetch-html.ts";
 import { create_geocoder } from "./geocode.ts";
 import { ideal_misses } from "./ideal.ts";
 import { delete_unused_images, needs_images, save_images } from "./images.ts";
@@ -9,7 +10,7 @@ import { read_messages } from "./messages.ts";
 import { start_sender } from "./sender.ts";
 import { start_server } from "./server.ts";
 import { CONFIG_FILE, PERSONAL_DIR, REPO_DIR, settings as config } from "./settings.ts";
-import { check_example_site_ad, EXAMPLE_SITE_URL, parse_example_site } from "./sources/example-site.ts";
+import { all_sources } from "./sources/load.ts";
 import { read_store, write_store, type Store } from "./store.ts";
 
 const STORE_FILE = path.join(PERSONAL_DIR, "data", "listings.json");
@@ -17,11 +18,10 @@ const IMAGES_DIR = path.join(PERSONAL_DIR, "data", "images");
 const MESSAGES_FILE = path.join(PERSONAL_DIR, "data", "messages.json");
 const POLL_MINUTES = 15;
 const MAX_AGE_MS = MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-// Says honestly what makes the requests.
-const USER_AGENT = "berlin-flat-autopilot/0.1 (personal flat search)";
 
 // The radar needs the Edge profile with Playwriter: its email or its Playwriter id (pick_browser in browser.ts).
-if (!config.browserEmail && !config.browserId) {
+// The demo site needs no browser.
+if (!config.browserEmail && !config.browserId && !config.demoSite.enabled) {
 	console.error(`Set "browserEmail" or "browserId" in ${CONFIG_FILE}. See personal-template/config.json and the README.`);
 	process.exit(1);
 }
@@ -37,33 +37,10 @@ for (const listing of Object.values(store.listings)) {
 	Object.assign(listing, enrich_listing({ ...listing, rentWarm }, listing, listing.lastSeenAt));
 }
 
-async function fetch_html(url: string) {
-	const response = await fetch(url, {
-		headers: { "User-Agent": USER_AGENT, "Accept-Language": "de-DE,de;q=0.9" },
-		// A server that never answers would stop every later run.
-		signal: AbortSignal.timeout(60_000),
-	});
-	if (!response.ok) throw new Error(`HTTP ${response.status} from ${new URL(url).host}`);
-	return await response.text();
-}
-
-// The sites the radar reads, one source each. Write a source for each site you use, following the example, and add
-// it here with enabled: true (README, "Add your own sites"). For a site that needs your login or a real browser,
-// read the page in your Edge instead of fetch_html:
-//   read: async () => parse_my_site(await read_in_browser(config, MY_SITE_URL, ".card", (page) => page.content())),
-const SOURCES: Source[] = [
-	{
-		// A made-up site that shows the shape of a source. It stays off: its domain does not exist.
-		name: "example-site",
-		url: EXAMPLE_SITE_URL,
-		enabled: false,
-		read: async () => parse_example_site(await fetch_html(EXAMPLE_SITE_URL)),
-		check_ad: async (url) => {
-			const response = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
-			return check_example_site_ad(response.status, await response.text());
-		},
-	},
-];
+// The sites the radar reads, one source each: the built-in demo source, and one file per site you use in
+// <personal>/sources/ (README, "Add your own sites"). Read once at start: restart after a change.
+const SOURCES: Source[] = await all_sources();
+for (const source of SOURCES.filter((source) => source.enabled)) console.log(`Source: ${source.name}`);
 
 // Saves one card or post in the store. Returns null when it is over budget or too old to track.
 async function store_item(item: ScrapedListing, checkedAt: string) {

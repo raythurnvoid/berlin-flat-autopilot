@@ -49,7 +49,7 @@
 What the radar flags as "scam risk" (`enrich_listing` in `src/listing.ts`), with the reason as an extra flag:
 
 - Scam lines in the text: landlord abroad, keys by post, deposit before viewing, Western Union.
-- A flat on a private site (`PRIVATE_SITES` in `src/listing.ts`) under 10 €/m² warm (the cheapest few percent).
+- A flat on a private site (`privateSites` in `config.json`) under 10 €/m² warm (the cheapest few percent).
 - "new seller account": a seller account on a private site, up to 30 days old, offering a flat under 20 €/m² warm.
 - "cheap for furnished": a furnished flat on a private site under 15 €/m² warm, unless it is a temporary sublet.
   Furnished flats from established accounts cost much more. Old accounts can be stolen too.

@@ -6,7 +6,7 @@ Follow each site's terms. One section per site; the scan's job names are the sec
 
 ## {site name}
 
-- Source in the radar: {the name in SOURCES in src/main.ts, or "none: the agents read it"}
+- Source in the radar: {the source name, from <personal>/sources/<name>.ts, or "none: the agents read it"}
 - Search: {link}
 - Inbox: {link}, read with {inbox-diff <name> / by hand}
 - Send: {how the contact form works}

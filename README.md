@@ -41,8 +41,8 @@ If you use your own copy of the repo, change the link in the prompt.
 - **The instant sender** is an AI agent (Claude Code or Codex, you choose) that the radar starts when it finds a new
   ideal flat. It writes the first message from your template, usually within minutes. Landlords answer the first
   people who write.
-- **The scan agent** runs a few times a day. It splits the work among several **workers** that run at the same
-  time. They read your inboxes, answer the landlords, ask for the facts the ad left out, and book video calls.
+- **The scan agent** runs a few times a day, always in one T3 thread, "Flat scans", in your repo folder. It splits
+  the work among several **workers** that run at the same time. They read your inboxes, answer the landlords, ask for the facts the ad left out, and book video calls.
   A few runs a day cost fewer tokens; the skill says how to run it every hour. Replies that come by email are read
   only from Gmail today; the site inboxes are read in your browser.
 - **The lead agent** is the one chat you talk to. It checks the work of the other agents, tells you what needs
@@ -89,7 +89,7 @@ You need:
    from the Chrome Web Store (not needed for demo mode). In Edge only, first turn on "Allow extensions from other
    stores" in `edge://extensions`. Use one browser profile for the search, and sign in there yourself to the sites
    you use and to Gmail. After the install, click the extension icon in a tab of that profile to connect it.
-4. [Node.js](https://nodejs.org) 24 or newer (the repo is tested on the version in `.node-version`),
+4. [Node.js](https://nodejs.org) 24.2 or newer (the repo is tested on the version in `.node-version`),
    [pnpm](https://pnpm.io/installation) and [Git](https://git-scm.com/downloads). On Windows, Git means
    [Git for Windows](https://gitforwindows.org): the agents use its Git Bash. On macOS, `git` comes with the Xcode
    command line tools (`xcode-select --install`).
@@ -123,8 +123,10 @@ Run these in the repo folder, in a terminal (on Windows also PowerShell works fo
 
 ## Update
 
-Get a new version with `git pull upstream main` in the repo folder (the setup renamed the public repo's remote to
-`upstream`; in your own fork, pull from where you keep it). Your agents may have committed their own lessons in
+Get a new version with `git pull --no-rebase upstream main` in the repo folder (the setup renamed the public repo's
+remote to `upstream`; in your own fork, pull from where you keep it). If you cloned by hand and `git remote -v` shows
+the public repo as `origin`, run `git remote rename origin upstream` once first, so nothing is ever pushed there.
+Your agents may have committed their own lessons in
 your copy: then git makes a merge, and may ask you to fix a conflict in a skill file. Ask your lead agent to do the
 update; it keeps both sides. Then run `pnpm install`, `pnpm run doctor`, `pnpm run radar:stop` and
 `pnpm run radar:start`. Your personal folder is not in the repo, so an update never changes it.
@@ -147,7 +149,7 @@ inside it. The setup copies `personal-template/` there.
 | `viewings.md`          | your booked calls                                                                   |
 | `data/`                | the ads, their photos, and the message log (`messages.json`)                        |
 | `logs/`                | the radar and sender logs, and the scan journal                                    |
-| `lead.json`            | the repo path and the lead agent's chat, so a new chat can find them               |
+| `lead.json`            | the repo path, the lead agent's chat and the scans' thread, for a new chat         |
 | `documents/`           | your documents (payslips, contract), if you want the agents to send them           |
 | `accounts/`            | notes about your site accounts (never passwords)                                   |
 | `demo-site/`           | the demo site's messages, in demo mode                                             |

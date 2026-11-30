@@ -26,7 +26,7 @@ Where macOS and Windows differ, both ways are given.
     `logs/send-lock.txt` (another agent is sending), `logs/claims/`, `logs/contact-skips.md` (flats not written to).
   - `logs/radar.pid`, `demo-site.pid`, `sender.pid` (process ids), `logs/radar-env.json` (the account folders
     `radar:start` saved), `logs/radar-start.lock` (a start is running).
-  - `lead.json`: the repo path, the T3 project, the lead agent's thread and the scan tasks.
+  - `lead.json`: the repo path, the T3 project, the lead agent's thread, the "Flat scans" thread and the scan tasks.
   - `scans/scan-<date>/`: the run folder of each scan (briefs, worker folders, reports). `scratch/`: other agent
     scratch files (scripts, screenshots, patches).
 - **The calendar:** the user's calendar, through the calendar tool the user connected in T3 Code (for example a
@@ -59,7 +59,9 @@ Where macOS and Windows differ, both ways are given.
   read `radar.log`. Two starts at the same time: the second one stops at once ("Another radar:start is running").
 - **Accounts:** the instant sender uses the Claude Code or Codex account of the shell that ran `radar:start`
   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). `radar:start` saves these values in `logs/radar-env.json` and uses the
-  saved ones when its shell has none (a login task has none). Delete that file to forget them.
+  saved ones when its shell has none (a login task has none). Delete that file to forget them. It leaves out the
+  chat agent's own variables (`CLAUDECODE`, `CLAUDE_CODE_*`, `CODEX_*`), so the sender never acts as a part of the
+  chat that ran `radar:start`.
 - **Stop:** `pnpm run radar:stop`. It stops only the processes `radar:start` started (it checks the command line of
   each saved process id), never their trees. Then it stops a running instant sender with the programs that sender
   started (its process id is in `logs/sender.pid`), and deletes the sender's send lock.
@@ -83,19 +85,24 @@ make it.
 ```powershell
 $cmd = if (Get-Command vp -ErrorAction SilentlyContinue) { 'vp env exec pnpm run radar:start' } else { 'pnpm run radar:start' }
 $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $cmd" -WorkingDirectory $PWD.Path
-Register-ScheduledTask -TaskName berlin-flat-autopilot -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME)
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName berlin-flat-autopilot -Action $action -Settings $settings -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME)
 ```
 
-The task ends after the start; the radar keeps running. Run it now with `Start-ScheduledTask -TaskName
+The settings let it start on a laptop that runs on battery (Windows skips such tasks by default). The task ends after
+the start; the radar keeps running. Run it now with `Start-ScheduledTask -TaskName
 berlin-flat-autopilot`. Remove it with `Unregister-ScheduledTask -TaskName berlin-flat-autopilot`.
 
 **macOS:** a LaunchAgent, a small file in `~/Library/LaunchAgents` that macOS runs at login. Run this in Terminal
-(zsh), in the repo folder, after `pnpm run doctor` shows no FAIL there. It saves the full path of the Node that pnpm
-uses and this terminal's `PATH`, because a LaunchAgent gets almost no `PATH` and would not find `node` or `claude`.
-With Vite Plus, make the first line `NODE="$(vp env exec node -p process.execPath)"`.
+(zsh), in the repo folder, after `pnpm run doctor` shows no FAIL there. It runs `pnpm run radar:start` (with Vite
+Plus: `vp env exec pnpm run radar:start`) in a zsh login shell, with this terminal's `PATH`: a LaunchAgent gets
+almost no `PATH` and would not find `node`, `pnpm` or `claude`. It names no Node version, so a Node update in place
+keeps working. When you change how Node or pnpm is installed (for example a new Node version with nvm, whose folder
+name has the version in it), remove the agent and make it again.
 
 ```bash
-NODE="$(pnpm exec node -p process.execPath)"
+CMD="pnpm run radar:start"
+command -v vp >/dev/null && CMD="vp env exec pnpm run radar:start"
 PLIST=~/Library/LaunchAgents/com.berlin-flat-autopilot.radar.plist
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -104,7 +111,7 @@ cat > "$PLIST" <<EOF
 <dict>
 	<key>Label</key><string>com.berlin-flat-autopilot.radar</string>
 	<key>ProgramArguments</key>
-	<array><string>$NODE</string><string>$PWD/src/radar.ts</string><string>start</string></array>
+	<array><string>/bin/zsh</string><string>-lc</string><string>cd "$PWD" &amp;&amp; $CMD</string></array>
 	<key>WorkingDirectory</key><string>$PWD</string>
 	<key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string></dict>
 	<key>RunAtLoad</key><true/>
@@ -118,7 +125,7 @@ plutil -lint "$PLIST"
 launchctl bootstrap gui/$(id -u) "$PLIST"
 ```
 
-`plutil` must say `OK` (a path with `&` or `<` breaks the file: then move the repo). `bootstrap` loads it and runs it
+`plutil` must say `OK` (a repo path with `&`, `<`, `"` or `$` breaks it: then move the repo). `bootstrap` loads it and runs it
 once now (`RunAtLoad`); after that it runs at each login. The job ends after the start; the radar keeps running.
 Its own output is in `<personal>/logs/login-start.log`. Run it again now with
 `launchctl kickstart gui/$(id -u)/com.berlin-flat-autopilot.radar`. To change it, first remove it, then make it
@@ -180,18 +187,22 @@ started at login from those folders.
 
 ## Scheduled scans
 
-- The scans are T3 Code scheduled tasks, made by the lead agent with the `schedule_task` tool. Each one runs the
-  "Scheduled scan" section of `SKILL.md` in this project. Ask the user which hours; fixed times are better than an
-  interval, because an interval task has no quiet hours. Make them from a thread in full access: a task keeps the
-  access mode of the thread that made it, and a scan that waits for an approval never ends.
+- The scans are T3 Code scheduled tasks. Each one runs the "Scheduled scan" section of `SKILL.md`. Ask the user
+  which hours; fixed times are better than an interval, because an interval task has no quiet hours.
+- All scans run in one thread, "Flat scans", in the repo folder: a helper thread started with `workspaceStrategy:
+  { type: "root" }` makes each task with `bindToCurrentThread: true` and `freshSession: true` (setup step 8). A task
+  with `bindToCurrentThread: false` starts each run in a new git worktree from the public `main`, with no personal
+  folder and no packages: never make one. The thread's id and the task ids are in `lead.json`.
+- The helper must be in full access: a task keeps the access mode of the thread that made it, and a scan that waits
+  for an approval never ends. A thread cannot start another thread with more access than its own.
 - Each task's prompt names the lead agent's thread. To move to a new lead chat, update each task with
   `schedule_task` and its `scheduledTaskId` ("A new lead chat" in `SKILL.md`).
 - After a time zone change, a task's next run can keep the old zone until it runs once. Saving the same time does
   not fix it: set another minute, save, then set the right time.
 - A scan sends urgent news to the lead agent's thread with `t3_thread_send`, and writes a line to
   `logs/agent-scans.md`.
-- Scans run in the main checkout (set the T3 project to local threads, not a new worktree each time). Check
-  `git worktree list` anyway: a scheduled task may not follow the project setting.
+- The scan prompt names the repo path ("work only in <repo>"), as a safety net. Check `git worktree list` now and
+  then: a worktree there means a scan ran in the wrong place (its commits stay on its branch).
 
 ## Worktrees
 

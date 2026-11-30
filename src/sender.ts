@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ideal_misses } from "./ideal.ts";
 import type { Listing } from "./listing.ts";
+import { SENDER_PROMPT, stop_tree } from "./radar.ts";
 import { settings } from "./settings.ts";
 
 // A sender that runs longer is stuck; kill it so later flats get a sender.
@@ -10,9 +11,6 @@ const TIME_LIMIT_MS = 45 * 60_000;
 // SKILL.md step 4: another agent is sending while send-lock.txt is less than 3 hours old.
 const LOCK_MAX_AGE_MS = 3 * 60 * 60_000;
 const MAX_FLATS_PER_RUN = 8;
-
-// The start of the sender's prompt. radar:stop finds the sender's process by it (src/radar.ts).
-export const SENDER_PROMPT = "You are the instant sender of the Berlin flat autopilot.";
 
 let sender: ChildProcess | null = null;
 
@@ -47,7 +45,11 @@ export function start_sender(listings: Listing[], personalDir: string, repoDir: 
 	const hour = new Date().getHours();
 	if (!enabled || sender || hour < fromHour || hour >= toHour) return;
 	const lock = path.join(personalDir, "logs", "send-lock.txt");
-	if (fs.existsSync(lock) && Date.now() - fs.statSync(lock).mtimeMs < LOCK_MAX_AGE_MS) return;
+	if (fs.existsSync(lock)) {
+		if (Date.now() - fs.statSync(lock).mtimeMs < LOCK_MAX_AGE_MS) return;
+		// An older lock was left by an agent that crashed. Delete it: the sender takes the lock only when no file exists.
+		fs.rmSync(lock, { force: true });
+	}
 	// Short lets and fixed terms first, the longest stay first, then the newest. At most 8 per run, so a run ends well
 	// inside its time limit. The rest wait for the next radar run: a
 	// rule change can make many flats ideal at once.
@@ -82,7 +84,8 @@ export function start_sender(listings: Listing[], personalDir: string, repoDir: 
 	// The radar does not stop its children when it stops, so radar:stop reads this file.
 	const pidFile = path.join(personalDir, "logs", "sender.pid");
 	if (child.pid) fs.writeFileSync(pidFile, String(child.pid));
-	const timer = setTimeout(() => child.kill(), TIME_LIMIT_MS);
+	// Stop the programs it started too (a browser session, a shell), as radar:stop does.
+	const timer = setTimeout(() => child.pid && stop_tree(child.pid), TIME_LIMIT_MS);
 	const done = (result: string) => {
 		clearTimeout(timer);
 		sender = null;

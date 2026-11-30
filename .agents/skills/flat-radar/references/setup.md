@@ -58,9 +58,7 @@ local server between the agents and the browser).
    `t3_project_create` (`title` "Berlin flat autopilot", `workspaceRoot` `<repo>`). You may add play buttons with
    `scripts`, for example `{ id: "radar-start", name: "Start radar", command: "<pnpm> run radar:start", icon: "play",
    runOnWorktreeCreate: false }`, and the same for `radar:stop` and `doctor`. Keep its id: the scans run there.
-   Then set the project to local threads: `t3_project_update` with `defaultThreadEnvMode: "local"`. Without it, T3
-   may start each scheduled scan in a new git worktree, and a worktree has no personal folder next to it. Tell the
-   user to use local threads in this project too. No T3 tools (after the search in "T3 tools"): skip this part.
+   No T3 tools (after the search in "T3 tools"): skip this part.
 2. **Personal folder.** If `<personal>` does not exist, copy `<repo>/personal-template/` to `<personal>` (the whole
    folder). Never overwrite an existing personal folder: it holds the user's data.
 3. Run the doctor again. The config line must be OK now.
@@ -84,7 +82,8 @@ and text files with your file tools or Node, not with a Windows PowerShell `>` (
 **Round 2: place and travel.**
 
 - "Which place do you go to most days (office, school)? An address is enough." Find its coordinates with one
-  request: `curl -s -A "berlin-flat-autopilot-setup" "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=<address, Berlin>"`.
+  request (`--data-urlencode` makes spaces and umlauts safe):
+  `curl -s -G -A "berlin-flat-autopilot-setup" --data-urlencode "q=<address>, Berlin" --data "format=json&limit=1" https://nominatim.openstreetmap.org/search`.
   Save `office` {name, lat, lon}.
 - "How long may the trip be? By bike for a flat (`ideal.flat.maxBikeMin`, default 30 min), on foot for a WG room
   (`ideal.room.maxWalkMin`, default 40 min)."
@@ -152,6 +151,7 @@ and text files with your file tools or Node, not with a Windows PowerShell `>` (
      `inbox-diff` reader: read the list and compare it with the message log. Answer:
      `curl -s -X POST http://127.0.0.1:4480/inbox/<ad id>/reply --data-urlencode "message@<file>"`.
    - Record messages with `site: "demo-site"`.
+   - Email: none. In demo mode the scans make no `mail` job and never open Gmail.
    - Calls: write booked demo calls only in `viewings.md`, marked "(demo)". Never put them in the user's calendar.
    - Limits: none. A landlord answers about 2 minutes after each message.
    - Lessons: save only lessons about tools and code. The demo landlords are fake and follow a script: never save a
@@ -259,26 +259,46 @@ Skip this step when the user wants no scans, or when this chat has no T3 tools (
 **Full access first.** A scan runs when nobody watches. A task runs in the access mode of the thread that makes it,
 so a task made from an approval mode thread stops at its first command and waits for an OK that nobody gives. Read
 `runtimeMode` in the result of `orchestrator_capabilities`. If it is not `full-access`, tell the user why in two
-lines, and ask them to switch this chat to full access in T3 Code (or let you make the tasks from a new thread in
-full access, as below). Make the tasks only from a full-access thread.
+lines, and ask them to switch this chat to full access in T3 Code. Go on only after they did (read `runtimeMode`
+again). There is no other way: a thread you start cannot have more access than this chat.
 
-Make one T3 scheduled task per time of day with `schedule_task`:
+**One scan thread, in the repo folder.** A task that makes a new thread for each run starts it in a new git worktree
+(a second copy of the repo, made from the public `main`). That copy has no personal folder, no packages, and the
+public skill, and its commits stay on its own branch. So all scans run in one thread, "Flat scans", in the repo
+folder itself: each task is bound to that thread, and each run starts there with a fresh session (no old context).
+A task can only be bound to the thread that makes it, so a helper thread makes the tasks:
 
-- `projectId`: the repo's project (step 3), `bindToCurrentThread: false` (each scan gets its own thread),
-  `schedule: { type: "fixed_time", timeOfDay: "09:00" }`, `title` like "Flat scan 09:00".
-- `prompt`: the scan prompt in `SKILL.md` ("Scheduled scan"), with `<lead agent thread id>` replaced by this chat's
-  thread id (`parentThreadId` in the result of `orchestrator_capabilities`, or find this chat in `t3_thread_list`).
-- A task runs on the model and the access mode of the thread that makes it. If the user wants scans on another
-  agent or model than this chat, or this chat is not in full access, start a short helper thread in the repo's
-  project on that agent and model, in full access (`t3_thread_launch` with `modelSelection`), and ask it to make the
-  tasks with exactly these settings. Check the result with `list_scheduled_tasks`.
-- Offer to run one scan now (`run_scheduled_task_now`), so the user sees it work. In demo mode this is safe.
+1. **Start the helper.** `t3_thread_launch` with `projectId` (the repo's project, step 3), `title` "Flat scans",
+   `workspaceStrategy: { type: "root" }` (the repo folder, no worktree), and the same model and modes as this chat
+   (leave out `modelSelection`, `runtimeMode` and `interactionMode`; pass `modelSelection` only when the user wants
+   scans on another agent or model). Its `message`:
+
+   ```text
+   You make the scheduled flat scans of this project. Make one task per time with schedule_task: projectId
+   <projectId>, bindToCurrentThread: true, freshSession: true, schedule { type: "fixed_time", timeOfDay: "<HH:MM>" },
+   title "Flat scan <HH:MM>", and exactly the prompt between the lines below. Times: <times>. Then check them with
+   list_scheduled_tasks (projectId <projectId>), and end with one line per task: its time and its scheduledTaskId.
+   Do nothing else.
+   ----
+   <the scan prompt>
+   ----
+   ```
+
+   The scan prompt is the one in `SKILL.md` ("Scheduled scan"), with `<repo>` replaced by the absolute repo path
+   and `<lead agent thread id>` by this chat's thread id (`parentThreadId` in the result of
+   `orchestrator_capabilities`).
+2. **Check.** Wait for the helper (`t3_thread_wait`) and read its answer (`t3_thread_read`). Then check the tasks
+   yourself with `list_scheduled_tasks` (`projectId`): each must have `boundThreadId` = the helper's thread id and
+   `freshSession: true`. Fix a wrong one with `schedule_task` and its `scheduledTaskId` (send the fix to the helper
+   when the binding is wrong: only it can bind a task to its thread).
+3. Offer to run one scan now (`run_scheduled_task_now`), so the user sees it work. In demo mode this is safe. It
+   runs in the "Flat scans" thread.
 
 ## 9. Finish
 
 1. **Save where things are.** Write `<personal>/lead.json` (with your file tool or Node), so a new or compacted chat
    finds them: `{ "repo": "<repo>", "projectId": "<T3 project id>", "leadThreadId": "<this chat's thread id>",
-   "scanTaskIds": ["<id>", ...] }` (empty values without T3 tools). "A new lead chat" in `SKILL.md` says how to move
+   "scanThreadId": "<the Flat scans thread id>", "scanTaskIds": ["<id>", ...] }` (empty values without T3 tools). "A new lead chat" in `SKILL.md` says how to move
    to another chat later.
 2. End with a short summary for the user:
    - what runs: the radar (and the demo site), the instant sender on or off (agent and model), the scans (times);
@@ -306,6 +326,18 @@ Then do step 9 (with empty T3 values in `lead.json`).
 
 ## Leave demo mode
 
-When the user wants real sites: `radar:stop`; set `demoSite.enabled` to false; delete the `demo-site` section from
-`sites.md`; delete `<personal>/data/` and `<personal>/demo-site/` (they hold only demo ads and demo messages) and
-the "(demo)" lines in `viewings.md`; then do round 1 again for real sites, step 5 "Real sites", and step 6.
+When the user wants real sites, do these steps in this order. Demo mode allows made-up answers, and the agents must
+never send those to a real landlord.
+
+1. **Stop all sending.** Set `instantSender.enabled` to false. Pause every scan task: `schedule_task` with its
+   `scheduledTaskId` (from `lead.json`, or `list_scheduled_tasks` with `projectId`) and `enabled: false`. Then
+   `<pnpm> run radar:stop`.
+2. **Real answers.** Do rounds 2 to 5 of step 4 again (place, rules, profile, message template, form answers,
+   agents), with real answers only. Show the user each saved file. Nothing made up may stay in `profile.md` or
+   `message-template.md`.
+3. **Clear the demo data.** Set `demoSite.enabled` to false. Delete the `demo-site` section from `sites.md`, the
+   demo entries in `contacts.md` and `viewings.md` (the "(demo)" lines), `<personal>/logs/claims/`,
+   `<personal>/logs/contact-skips.md`, `<personal>/data/` and `<personal>/demo-site/`.
+4. **Real sites.** Do round 1 for real sites, step 5 "Real sites", and step 6.
+5. **Turn sending on again** only after a clear yes from the user: the instant sender as step 7 says, and the scan
+   tasks with `enabled: true`.

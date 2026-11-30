@@ -1,12 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { CONFIG_FILE } from "./paths.ts";
 
-export const REPO_DIR = path.resolve(import.meta.dirname, "..");
-// Personal files (config, data, logs) live in a folder next to the repo, never inside it, so no commit can take
-// them. For a repo in "berlin-flat-autopilot" it is "berlin-flat-autopilot-personal".
-export const PERSONAL_DIR = path.resolve(REPO_DIR, "..", `${path.basename(REPO_DIR)}-personal`);
-export const CONFIG_FILE = path.join(PERSONAL_DIR, "config.json");
+export { CONFIG_FILE, PERSONAL_DIR, REPO_DIR } from "./paths.ts";
 
 // The search rules. personal-template/config.json shows them all; a missing value takes the default below.
 // Strict objects: a typo in a field name is an error, not a silent default.

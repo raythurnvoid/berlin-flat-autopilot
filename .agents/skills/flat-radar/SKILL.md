@@ -38,7 +38,8 @@ agents may use), `message-template.md`, `sites.md` (the notes about each site th
 `messages.json`, `images/`, `inbox-seen.json`), `logs/`
 (`radar.log`, `sender.log`, `agent-scans.md` = the scan journal, `send-lock.txt`, `claims/`, `open-leads.md`),
 `sources/` (the code that reads each site), `inbox/` (optional inbox readers), `accounts/`, `documents/`, and
-`lead.json` (the repo path and the lead agent's thread id, written at the end of the setup). Never
+`lead.json` (the repo path, the T3 project, the lead agent's thread, the scan thread and tasks, written at the end of
+the setup). Never
 commit anything from it. All site-specific code and notes live there, never in the repo: the repo names no real
 site.
 
@@ -142,8 +143,8 @@ report to it; it is the only agent that speaks with the user about decisions.
   deposit, length of stay, Anmeldung (registering your address, see `references/berlin.md`), minutes by bike, what
   happened so far, the decision and your advice, then the radar link
   (`http://127.0.0.1:4477/#flats/<id>,<id>`) and the ad link.
-- **News.** When the user asks for news, read the scan journal, the summaries of the scan threads since the last news
-  (`t3_thread_list`, `t3_thread_read`), the new message log entries, `viewings.md`, `logs/sender.log` and
+- **News.** When the user asks for news, read the scan journal, the summaries of the scans since the last news
+  (`t3_thread_read` of the "Flat scans" thread, `scanThreadId` in `lead.json`), the new message log entries, `viewings.md`, `logs/sender.log` and
   `logs/open-leads.md`. Tell first only what needs a decision, then the rest in one short line.
 - **Before a call,** when the user asks: a short note with the flat's card, what the landlord said so far, the open
   questions, and the red flags from `references/honesty.md`.
@@ -174,31 +175,38 @@ report to it; it is the only agent that speaks with the user about decisions.
 - **Times.** If the user lives in another time zone, write the user's time first and Berlin time in
   brackets: "12:30 your time (13:30 Berlin)". Landlords, `viewings.md` and the messages use Berlin time.
 - **Where things are.** `<personal>/lead.json` holds `repo` (the repo path), `projectId` (the T3 project),
-  `leadThreadId` (this chat) and `scanTaskIds` (the scan tasks). A new or compacted chat reads it first.
+  `leadThreadId` (this chat), `scanThreadId` (the "Flat scans" thread) and `scanTaskIds` (the scan tasks). A new or
+  compacted chat reads it first. Pass its `projectId` to every T3 call that takes one (`list_scheduled_tasks`,
+  `t3_thread_list`, `schedule_task`): a chat in another project gets that project's tasks and threads otherwise.
 - **A new lead chat.** The scans send news to the thread id written in each task's prompt. When the user moves to a
-  new chat (the old one got too long, or was deleted), make the new chat the lead agent: read `lead.json`, get the
-  new chat's thread id (`parentThreadId` from `orchestrator_capabilities`), then for each task in
-  `list_scheduled_tasks` call `schedule_task` with its `scheduledTaskId` and the same prompt with the new thread id
-  (change nothing else). Check with `list_scheduled_tasks`, then write the new id into `lead.json`.
+  new chat (the old one got too long, or was deleted), make the new chat the lead agent. It must be in full access
+  (`runtimeMode` in `orchestrator_capabilities`), or it cannot change the tasks: ask the user to switch it first.
+  Read `lead.json`, get the new chat's thread id (`parentThreadId` from `orchestrator_capabilities`), then for each
+  task in `list_scheduled_tasks` (`projectId`) call `schedule_task` with only its `scheduledTaskId` and the same
+  prompt with the new thread id. Change nothing else: never pass `bindToCurrentThread` or `freshSession`, or the task
+  leaves the "Flat scans" thread. Check with `list_scheduled_tasks`, then write the new id into `lead.json`.
 
 ## Scheduled scan
 
-**Set it up once.** Make T3 Code scheduled tasks with the `schedule_task` tool that run the prompt below. A few
-fixed times a day are enough, for example 09:00, 13:00, 18:00 and 22:00; run it every hour if speed matters more
-than tokens. Make each task with `bindToCurrentThread: false`, so every scan gets its own thread and never posts into
-the lead agent's thread, and replace `<lead agent thread id>` in the prompt with the lead agent's thread id. Use
-fixed-time tasks, not an interval, when you want quiet hours. `schedule_task` copies the model and the access mode
-of the thread that makes the task, so make the tasks from a thread on the model you want for scans, in full access
-(`runtimeMode` `full-access` in `orchestrator_capabilities`): a scan runs when nobody watches, and a scan that asks
-for approval waits forever. To move a scan
-time, change the existing task's `timeOfDay`; do not delete and create it. After a change of the computer's time zone,
-a task can keep the old zone until it runs once: set another minute, then the right one.
+**Set it up once** (setup step 8, `references/setup.md`). T3 Code scheduled tasks run the prompt below. A few fixed
+times a day are enough, for example 09:00, 13:00, 18:00 and 22:00; run it every hour if speed matters more than
+tokens. Use fixed-time tasks, not an interval, when you want quiet hours. All scans run in one helper thread, "Flat
+scans", in the repo folder: a thread started with `t3_thread_launch` and `workspaceStrategy: { type: "root" }` makes
+every task with `bindToCurrentThread: true` and `freshSession: true`. Never make a scan task with
+`bindToCurrentThread: false`: T3 then starts each run in a new git worktree from the public `main`, with no personal
+folder, no packages and the public skill. `schedule_task` copies the model and the access mode of the thread that
+makes the task, so the helper runs on the model you want for scans, in full access (`runtimeMode` `full-access` in
+`orchestrator_capabilities`): a scan runs when nobody watches, and a scan that asks for approval waits forever.
+Replace `<repo>` in the prompt with the absolute repo path and `<lead agent thread id>` with the lead agent's thread
+id. To move a scan time, change the existing task's `timeOfDay`; do not delete and create it. After a change of the
+computer's time zone, a task can keep the old zone until it runs once: set another minute, then the right one.
 
 The prompt for each task:
 
 ```text
-Scan for flats. You are in the berlin-flat-autopilot repo. Read the flat-radar skill at
-.agents/skills/flat-radar/SKILL.md and follow its "Scheduled scan" section step by step. Start with step 0: if
+Scan for flats. Work only in the berlin-flat-autopilot repo at <repo>: run every command there, never in another
+copy of the repo (a git worktree has no personal folder). Read the flat-radar skill at
+<repo>/.agents/skills/flat-radar/SKILL.md and follow its "Scheduled scan" section step by step. Start with step 0: if
 another scan thread is still running, stop at once. Otherwise you are the scan agent: start the scan, run the
 health check, read the log since the last journal line, review the ideal flats, then run steps 4 and 5 in
 parallel workers, exactly as "Workers" says (on the model this task runs on).
@@ -213,8 +221,10 @@ never close tabs you did not open.
 Between scans, the radar's own timer runs every 15 minutes, so read all log lines since the last journal line,
 not only those of your own run. The steps:
 
-0. **Stop if a scan is still running.** Look for another scan thread of this project that is `running` or
-   `starting` (`t3_thread_list` with `statuses`; your own thread does not count). If there is one, stop at once
+0. **Stop if a scan is still running.** In the "Flat scans" thread, T3 queues a run while the thread is busy, so two
+   scans there never overlap. Still look for a scan in another thread of this project (an older scan thread, or a
+   scan the user started by hand) that is `running` or `starting` (`t3_thread_list` with `projectId` and
+   `statuses`; your own thread does not count). If there is one, stop at once
    with one short line. A thread that says `running` but has had no update (`updatedAt`) for over 2 hours is dead:
    it does not count; name it in the summary. An old thread that the app resumed with "Continue where you left off"
    (after a usage limit) is not a scan in progress: it ends within a minute.
@@ -500,7 +510,8 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
    scan run folder of an earlier scan. Keep other projects' sessions and the radar's own. Many stale sessions make
    new ones fail to connect for half an hour.
 4. **Start up to 6 workers, all in one message,** so they run in parallel. More tabs fighting for the front of one
-   browser window are too many. Make one job per site in `<personal>/sites.md`, plus a `mail` job for Gmail, and spread
+   browser window are too many. Make one job per site in `<personal>/sites.md`, plus a `mail` job for Gmail (not in
+   demo mode: the demo site has no email, and demo scans never open Gmail), and spread
    the jobs over the workers so each worker has about the same work. Each worker runs its jobs **one after the
    other**. Write the split into `lane-brief.md`, so the next scan can reuse it.
 
@@ -640,7 +651,8 @@ permissions and a 45-minute limit. Its output goes to `<personal>/logs/sender.lo
 `logs/sender.pid` while it runs; `radar:stop` stops it too. Landlords answer the first people who write, so a first
 message within minutes matters more than at the next scan.
 
-1. If `logs/send-lock.txt` exists and is less than 3 hours old, stop. Otherwise take it with the `wx` command of
+1. If `logs/send-lock.txt` exists and is less than 3 hours old, stop. An older lock was left by a crash: the app
+   deletes it before it starts you (delete it yourself if it is still there). Then take it with the `wx` command of
    "Workers" (text: the time and "instant sender") and delete it when you end, also when you stop early. (The app
    deletes a lock with this text when the run exits, and `radar:stop` does too.)
    You start in the repo folder: make `<personal>/scratch/instant-<time>/` and write every working file (message

@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -71,4 +71,23 @@ describe("record_messages", () => {
 		await Promise.all(writers);
 		expect(read_messages(file).messages).toHaveLength(30);
 	}, 30_000);
+});
+
+describe("pnpm run record-messages", () => {
+	it("reads a relative path from the folder pnpm was called in (INIT_CWD), not from the repo", () => {
+		// A copy of the repo's code with its own personal folder, and a worker's folder with the message file.
+		const repo = path.join(dir, "repo");
+		fs.cpSync(import.meta.dirname, path.join(repo, "src"), { recursive: true });
+		fs.symlinkSync(path.join(import.meta.dirname, "..", "node_modules"), path.join(repo, "node_modules"), "junction");
+		fs.mkdirSync(path.join(dir, "repo-personal", "data"), { recursive: true });
+		fs.writeFileSync(path.join(dir, "repo-personal", "config.json"), "{}");
+		const lane = path.join(dir, "lane");
+		fs.mkdirSync(lane);
+		fs.writeFileSync(path.join(lane, "new.json"), JSON.stringify([message("2030-01-11T21:40:00.000Z", "sent")]));
+		const env = { ...process.env, VITEST: "", INIT_CWD: lane };
+		const result = spawnSync(process.execPath, [path.join(repo, "src", "record-messages.ts"), "new.json"], { cwd: repo, encoding: "utf8", env });
+		// Remove the link first, so deleting the test folder never reaches the real node_modules.
+		fs.unlinkSync(path.join(repo, "node_modules"));
+		expect(result.stdout, result.stderr).toContain("Added 1 message(s).");
+	});
 });

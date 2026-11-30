@@ -7,15 +7,22 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { SENDER_PROMPT } from "./sender.ts";
-import { PERSONAL_DIR, REPO_DIR, settings } from "./settings.ts";
+import { PERSONAL_DIR, REPO_DIR } from "./paths.ts";
+import type { Settings } from "./settings.ts";
+
+// The start of the instant sender's prompt (src/sender.ts). radar:stop finds the sender's process by it.
+export const SENDER_PROMPT = "You are the instant sender of the Berlin flat autopilot.";
 
 type App = { name: string; script: string; port: number; on: boolean };
-// The demo site first, so the radar's first run finds it.
-const APPS: App[] = [
-	{ name: "demo-site", script: path.join(REPO_DIR, "src", "demo-site.ts"), port: settings.demoSite.port, on: settings.demoSite.enabled },
-	{ name: "radar", script: path.join(REPO_DIR, "src", "main.ts"), port: settings.port, on: true },
-];
+// The demo site first, so the radar's first run finds it. Without settings (radar:stop) the ports are unknown.
+function apps(settings?: Settings): App[] {
+	return [
+		{ name: "demo-site", script: path.join(REPO_DIR, "src", "demo-site.ts"), port: settings?.demoSite.port ?? 0, on: settings?.demoSite.enabled ?? true },
+		{ name: "radar", script: path.join(REPO_DIR, "src", "main.ts"), port: settings?.port ?? 0, on: true },
+	];
+}
+// Only start and status read config.json: radar:stop must work while config.json is wrong.
+const apps_with_settings = async () => apps((await import("./settings.ts")).settings);
 const LOGS = path.join(PERSONAL_DIR, "logs");
 const pid_file = (app: App) => path.join(LOGS, `${app.name}.pid`);
 const log_file = (app: App) => path.join(LOGS, `${app.name}.log`);
@@ -56,6 +63,18 @@ export function account_env(file: string, env: NodeJS.ProcessEnv = process.env):
 	return values;
 }
 
+// The environment of the radar and the demo site. A chat's agent sets its own variables (CLAUDECODE, CLAUDE_CODE_*,
+// CODEX_*); the radar and its instant sender must not get them, or the sender acts as a part of that chat. The account
+// folders stay.
+export function app_env(env: NodeJS.ProcessEnv, account: Record<string, string>) {
+	const kept = Object.entries(env).filter(([name]) => ACCOUNT_VARS.includes(name) || !/^(CLAUDECODE$|CLAUDE_CODE_|CODEX_)/.test(name));
+	return { ...Object.fromEntries(kept), ...account };
+}
+
+// One argument for a Windows command line, in quotes. Backslashes before the closing quote are doubled: else `\"`
+// counts as a quote inside the text (an account folder like "C:\Users\me\.claude\").
+export const windows_arg = (text: string) => `"${text.replace(/\\+$/, (slashes) => slashes + slashes)}"`;
+
 // Two starts at the same time would both launch the app, and the pid file could get the id of the one that died.
 // Returns false while another start holds the lock. A lock older than 15 minutes is left by a start that crashed.
 export function take_lock(file: string, maxAgeMs = 15 * 60_000): boolean {
@@ -80,7 +99,7 @@ function launch(app: App, env: Record<string, string>) {
 		detached: true,
 		stdio: ["ignore", log, log],
 		windowsHide: true,
-		env: { ...process.env, ...env },
+		env: app_env(process.env, env),
 	});
 	fs.writeFileSync(pid_file(app), String(child.pid));
 	child.unref();
@@ -91,7 +110,7 @@ function launch(app: App, env: Record<string, string>) {
 // Windows starts gets the user's plain environment, so the account values go along as arguments.
 function launch_outside(app: App, env: Record<string, string>) {
 	const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
-	const values = Object.entries(env).map(([name, value]) => ` "${name}=${value}"`);
+	const values = Object.entries(env).map(([name, value]) => ` ${windows_arg(`${name}=${value}`)}`);
 	const command = `"${process.execPath}" "${path.join(REPO_DIR, "src", "radar.ts")}" launch ${app.name}${values.join("")}`;
 	const script = [
 		"$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }",
@@ -106,7 +125,7 @@ function launch_outside(app: App, env: Record<string, string>) {
 
 // Stops a process and the programs it started: its process group on macOS and Linux (the sender gets its own,
 // src/sender.ts), its process tree on Windows.
-function stop_tree(pid: number) {
+export function stop_tree(pid: number) {
 	if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
 	else {
 		try {
@@ -140,7 +159,7 @@ async function start() {
 	}
 	try {
 		const env = account_env(path.join(LOGS, "radar-env.json"));
-		for (const app of APPS.filter((item) => item.on)) {
+		for (const app of (await apps_with_settings()).filter((item) => item.on)) {
 			const running = running_pid(app);
 			if (running) {
 				console.log(`${app.name}: already running (PID ${running}), http://127.0.0.1:${app.port}/`);
@@ -173,7 +192,7 @@ async function start() {
 }
 
 function stop() {
-	for (const app of APPS) {
+	for (const app of apps()) {
 		const pid = running_pid(app);
 		if (!pid) {
 			console.log(`${app.name}: not running (no process from radar:start)`);
@@ -190,7 +209,7 @@ function stop() {
 }
 
 async function status() {
-	for (const app of APPS.filter((item) => item.on)) {
+	for (const app of (await apps_with_settings()).filter((item) => item.on)) {
 		const pid = running_pid(app);
 		const up = await answers(app.port);
 		const where = `http://127.0.0.1:${app.port}/`;
@@ -212,6 +231,6 @@ if (import.meta.main) {
 	else if (command === "launch") {
 		// From launch_outside: "NAME=value" items to add to the environment.
 		const values = Object.fromEntries(env.map((item) => [item.slice(0, item.indexOf("=")), item.slice(item.indexOf("=") + 1)]));
-		launch(APPS.find((app) => app.name === name)!, values);
+		launch(apps().find((app) => app.name === name)!, values);
 	} else console.log("Use: radar.ts start | stop | status");
 }

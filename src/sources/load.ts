@@ -73,15 +73,16 @@ export async function load_sources(dir: string): Promise<Source[]> {
 			loaded.push({ file, source: error_source(name, `Could not load sources/${file}: ${message}`) });
 		}
 	}
-	// Two sources with one name would share listing ids and one status line. Every source with a name that is used
-	// twice, or the demo source's name, becomes a source in error, so the user sees it and renames one.
+	// Two sources with one name would share listing ids and one status line. Every source that is on and has a name
+	// that another source that is on uses, or the demo source's name, becomes a source in error, so the user sees it
+	// and renames one. A source that is off reads nothing, so it may keep an old name.
 	const files_of = (name: string) => [
 		...(name === DEMO_SOURCE ? ["the built-in demo source"] : []),
-		...loaded.filter((item) => item.source.name === name).map((item) => `sources/${item.file}`),
+		...loaded.filter((item) => item.source.enabled && item.source.name === name).map((item) => `sources/${item.file}`),
 	];
 	return loaded.map(({ source }) => {
 		const users = files_of(source.name);
-		if (users.length < 2) return source;
+		if (!source.enabled || users.length < 2) return source;
 		return error_source(source.name, `The source name "${source.name}" is used more than once (${users.join(", ")}). Give each source its own name.`);
 	});
 }

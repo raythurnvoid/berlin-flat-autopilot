@@ -74,11 +74,14 @@ describe("load_sources", () => {
 				"site-a.ts": source("site-a"),
 				"demo.ts": source("example-site"),
 				"ok.ts": source("site-ok"),
+				// Off: it reads nothing, so its name is no problem.
+				"old.ts": source("site-ok").replace("enabled: true", "enabled: false"),
 			}),
 		);
 		expect(sources.map((item) => [item.name, item.url])).toEqual([
 			["example-site", ""],
 			["site-a", ""],
+			["site-ok", "https://x.test/"],
 			["site-ok", "https://x.test/"],
 			["site-a", ""],
 		]);

@@ -1,10 +1,9 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { account_env, stop_sender, take_lock } from "./radar.ts";
-import { SENDER_PROMPT } from "./sender.ts";
+import { account_env, app_env, SENDER_PROMPT, stop_sender, take_lock, windows_arg } from "./radar.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "radar-start-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -29,6 +28,47 @@ describe("account_env", () => {
 			CODEX_HOME: "/home/me/.codex",
 		});
 		expect(account_env(file, {})).toEqual({ CLAUDE_CONFIG_DIR: "/home/me/.claude", CODEX_HOME: "/home/me/.codex" });
+	});
+});
+
+describe("app_env", () => {
+	it("leaves out the chat agent's own variables, and keeps the account folders", () => {
+		const chat = { PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CODEX_THREAD_ID: "x", CODEX_HOME: "/home/me/.codex" };
+		expect(app_env(chat, { CLAUDE_CONFIG_DIR: "/home/me/.claude" })).toEqual({
+			PATH: "/bin",
+			CODEX_HOME: "/home/me/.codex",
+			CLAUDE_CONFIG_DIR: "/home/me/.claude",
+		});
+	});
+});
+
+describe("windows_arg", () => {
+	it.runIf(process.platform === "win32")("keeps a value that ends with a backslash whole on a Windows command line", () => {
+		const value = "CLAUDE_CONFIG_DIR=C:\\Users\\me\\.claude\\";
+		// Node joins the arguments as they are, so the line is the same as the one launch_outside makes.
+		const result = spawnSync(process.execPath, ["-p", "JSON.stringify(process.argv.slice(1))", windows_arg(value), windows_arg("next")], {
+			encoding: "utf8",
+			windowsVerbatimArguments: true,
+		});
+		expect(JSON.parse(result.stdout)).toEqual([value, "next"]);
+	});
+});
+
+describe("radar:stop", () => {
+	it("works while config.json is wrong", () => {
+		// A copy of the repo's code, with a wrong config.json in its personal folder.
+		const repo = path.join(dir, "repo");
+		fs.cpSync(path.join(import.meta.dirname), path.join(repo, "src"), { recursive: true });
+		fs.symlinkSync(path.join(import.meta.dirname, "..", "node_modules"), path.join(repo, "node_modules"), "junction");
+		fs.mkdirSync(path.join(dir, "repo-personal"));
+		fs.writeFileSync(path.join(dir, "repo-personal", "config.json"), '{ "port": "not a number" }');
+		// Without VITEST, settings.ts reads that config.json.
+		const env = { ...process.env, VITEST: "" };
+		const result = spawnSync(process.execPath, [path.join(repo, "src", "radar.ts"), "stop"], { encoding: "utf8", env });
+		// Remove the link first, so deleting the test folder never reaches the real node_modules.
+		fs.unlinkSync(path.join(repo, "node_modules"));
+		expect(result.stderr).toBe("");
+		expect(result.stdout).toContain("radar: not running");
 	});
 });
 

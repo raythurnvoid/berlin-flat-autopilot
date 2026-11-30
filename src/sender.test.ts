@@ -5,10 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enrich_listing, type ScrapedListing } from "./listing.ts";
+import { stop_tree } from "./radar.ts";
 import { start_sender } from "./sender.ts";
 import { settings } from "./settings.ts";
 
-vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
+vi.mock("./radar.ts", async (original) => ({ ...(await original<typeof import("./radar.ts")>()), stop_tree: vi.fn() }));
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "radar-sender-"));
 fs.mkdirSync(path.join(dir, "logs"));
@@ -161,6 +163,24 @@ describe("start_sender", () => {
 		vi.setSystemTime(new Date(2030, 0, 15, 23, 30));
 		start_sender([fresh], dir, "C:/repo");
 		expect(spawn).not.toHaveBeenCalled();
+	});
+
+	it("deletes a send lock older than 3 hours (left by a crash) and starts", () => {
+		fs.writeFileSync(lock, "2030-01-15T14:00Z scan workers");
+		const old = new Date(Date.now() - 4 * 60 * 60_000);
+		fs.utimesSync(lock, old, old);
+		start_sender([flat("1")], dir, "C:/repo");
+		expect(spawn).toHaveBeenCalledTimes(1);
+		// The sender takes the lock with `wx`, which fails while a file exists.
+		expect(fs.existsSync(lock)).toBe(false);
+	});
+
+	it("stops the sender and the programs it started after 45 minutes", () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		vi.setSystemTime(new Date(2030, 0, 15, 19, 0));
+		start_sender([flat("1")], dir, "C:/repo");
+		vi.advanceTimersByTime(45 * 60_000);
+		expect(stop_tree).toHaveBeenCalledWith(4242);
 	});
 
 	it("does nothing while the instant sender is off in config.json", () => {

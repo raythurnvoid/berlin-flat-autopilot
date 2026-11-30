@@ -17,6 +17,8 @@ if (!fs.existsSync(path.dirname(MESSAGES_FILE))) {
 	console.error(`No folder ${path.dirname(MESSAGES_FILE)}. Run this from the main checkout of the repo.`);
 	process.exit(1);
 }
+// pnpm runs the script in the repo folder; INIT_CWD is the folder it was called from, where a relative path starts.
+const file = path.resolve(process.env.INIT_CWD ?? process.cwd(), input);
 // PowerShell 5.1 writes UTF-8 files with a BOM, which JSON.parse does not accept.
-const added = record_messages(MESSAGES_FILE, JSON.parse(fs.readFileSync(input, "utf8").replace(/^﻿/, "")));
+const added = record_messages(MESSAGES_FILE, JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")));
 console.log(`Added ${added} message(s).`);

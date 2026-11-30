@@ -146,6 +146,9 @@ report to it; it is the only agent that speaks with the user about decisions.
 - **News.** When the user asks for news, read the scan journal, the summaries of the scans since the last news
   (`t3_thread_read` of the "Flat scans" thread, `scanThreadId` in `lead.json`), the new message log entries, `viewings.md`, `logs/sender.log` and
   `logs/open-leads.md`. Tell first only what needs a decision, then the rest in one short line.
+- **A stuck scan.** T3 queues each scan while the "Flat scans" thread is busy, so one stuck run blocks every later
+  scan. When you read that thread and it says `running` with no update (`updatedAt`) for over 2 hours, stop the run
+  with `t3_thread_interrupt` and tell the user in one line. Never delete the thread: T3 then deletes its scan tasks.
 - **Before a call,** when the user asks: a short note with the flat's card, what the landlord said so far, the open
   questions, and the red flags from `references/honesty.md`.
 - **Turn every decision into a rule** ("Learn and save"), so the user never has to say it twice.
@@ -193,8 +196,9 @@ times a day are enough, for example 09:00, 13:00, 18:00 and 22:00; run it every 
 tokens. Use fixed-time tasks, not an interval, when you want quiet hours. All scans run in one helper thread, "Flat
 scans", in the repo folder: a thread started with `t3_thread_launch` and `workspaceStrategy: { type: "root" }` makes
 every task with `bindToCurrentThread: true` and `freshSession: true`. Never make a scan task with
-`bindToCurrentThread: false`: T3 then starts each run in a new git worktree from the public `main`, with no personal
-folder, no packages and the public skill. `schedule_task` copies the model and the access mode of the thread that
+`bindToCurrentThread: false`: T3 then starts each run in a new git worktree from a remote's `main` (in a fresh
+clone, the public repo's), with no personal folder, no packages and the public skill. `schedule_task` copies the
+model and the access mode of the thread that
 makes the task, so the helper runs on the model you want for scans, in full access (`runtimeMode` `full-access` in
 `orchestrator_capabilities`): a scan runs when nobody watches, and a scan that asks for approval waits forever.
 Replace `<repo>` in the prompt with the absolute repo path and `<lead agent thread id>` with the lead agent's thread

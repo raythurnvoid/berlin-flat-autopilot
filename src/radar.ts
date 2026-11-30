@@ -63,11 +63,15 @@ export function account_env(file: string, env: NodeJS.ProcessEnv = process.env):
 	return values;
 }
 
-// The environment of the radar and the demo site. A chat's agent sets its own variables (CLAUDECODE, CLAUDE_CODE_*,
-// CODEX_*); the radar and its instant sender must not get them, or the sender acts as a part of that chat. The account
-// folders stay.
+// The environment of the radar and the demo site. A chat's agent and T3 Code set their own variables (CLAUDECODE,
+// CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID, T3CODE_THREAD_ID, ...); the radar and its instant sender must not get them,
+// or the sender acts as a part of that chat. The sign-in settings stay (a token from `claude setup-token`, Bedrock or
+// Vertex, the Git Bash path), and so do the account folders. pnpm's own variables (INIT_CWD, npm_*) belong to the
+// `radar:start` run, not to later commands.
+const SIGN_IN_VARS = /^(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_GIT_BASH_PATH|CLAUDE_CODE_USE_\w+|CLAUDE_CODE_SKIP_\w+_AUTH|CODEX_API_KEY)$/;
+const CHAT_VARS = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK_|CODEX_|T3CODE_|INIT_CWD$|npm_)/;
 export function app_env(env: NodeJS.ProcessEnv, account: Record<string, string>) {
-	const kept = Object.entries(env).filter(([name]) => ACCOUNT_VARS.includes(name) || !/^(CLAUDECODE$|CLAUDE_CODE_|CODEX_)/.test(name));
+	const kept = Object.entries(env).filter(([name]) => ACCOUNT_VARS.includes(name) || SIGN_IN_VARS.test(name) || !CHAT_VARS.test(name));
 	return { ...Object.fromEntries(kept), ...account };
 }
 

@@ -117,7 +117,8 @@ Run these in the repo folder, in a terminal (on Windows also PowerShell works fo
 - The radar reads `config.json` and your sources only at start. Restart it (`radar:stop`, then `radar:start`)
   after each change. Its log is `logs/radar.log` in your personal folder.
 - Turn off the instant sender: set `"enabled": false` in `instantSender` in `config.json`, then restart the radar.
-- Pause or delete the scheduled scans in T3 Code, or ask the lead agent to do it.
+- To stop the scans, pause the scheduled scan tasks in T3 Code, or ask the lead agent to do it. Never delete the
+  "Flat scans" thread: T3 Code then deletes all its scan tasks too.
 - For the task that starts the radar when you log in (Windows Task Scheduler or a macOS LaunchAgent), see
   [`references/operations.md`](.agents/skills/flat-radar/references/operations.md).
 

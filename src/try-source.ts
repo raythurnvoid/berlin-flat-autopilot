@@ -5,7 +5,9 @@ import { enrich_listing, type ScrapedListing } from "./listing.ts";
 import { all_sources } from "./sources/load.ts";
 
 const sources = await all_sources();
-const source = sources.find((item) => item.name === process.argv[2]);
+// A source that is off may share its name with the live one: test the live one.
+const named = sources.filter((item) => item.name === process.argv[2]);
+const source = named.find((item) => item.enabled) ?? named[0];
 if (!source) {
 	console.log(`Give a source name: try-source.ts <${sources.map((item) => item.name).join(" | ")}>`);
 	process.exit(1);

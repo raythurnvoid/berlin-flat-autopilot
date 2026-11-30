@@ -32,11 +32,24 @@ describe("account_env", () => {
 });
 
 describe("app_env", () => {
-	it("leaves out the chat agent's own variables, and keeps the account folders", () => {
-		const chat = { PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CODEX_THREAD_ID: "x", CODEX_HOME: "/home/me/.codex" };
+	it("leaves out the chat agent's own variables, and keeps the sign-in settings and account folders", () => {
+		const chat = {
+			PATH: "/bin",
+			CLAUDECODE: "1",
+			CLAUDE_CODE_ENTRYPOINT: "cli",
+			CLAUDE_CODE_SESSION_ID: "s",
+			CODEX_THREAD_ID: "x",
+			T3CODE_THREAD_ID: "t",
+			INIT_CWD: "/tmp",
+			CODEX_HOME: "/home/me/.codex",
+			CLAUDE_CODE_OAUTH_TOKEN: "token",
+			CLAUDE_CODE_USE_BEDROCK: "1",
+		};
 		expect(app_env(chat, { CLAUDE_CONFIG_DIR: "/home/me/.claude" })).toEqual({
 			PATH: "/bin",
 			CODEX_HOME: "/home/me/.codex",
+			CLAUDE_CODE_OAUTH_TOKEN: "token",
+			CLAUDE_CODE_USE_BEDROCK: "1",
 			CLAUDE_CONFIG_DIR: "/home/me/.claude",
 		});
 	});

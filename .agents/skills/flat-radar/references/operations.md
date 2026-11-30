@@ -95,7 +95,7 @@ berlin-flat-autopilot`. Remove it with `Unregister-ScheduledTask -TaskName berli
 
 **macOS:** a LaunchAgent, a small file in `~/Library/LaunchAgents` that macOS runs at login. Run this in Terminal
 (zsh), in the repo folder, after `pnpm run doctor` shows no FAIL there. It runs `pnpm run radar:start` (with Vite
-Plus: `vp env exec pnpm run radar:start`) in a zsh login shell, with this terminal's `PATH`: a LaunchAgent gets
+Plus: `vp env exec pnpm run radar:start`) in zsh, with this terminal's `PATH`: a LaunchAgent gets
 almost no `PATH` and would not find `node`, `pnpm` or `claude`. It names no Node version, so a Node update in place
 keeps working. When you change how Node or pnpm is installed (for example a new Node version with nvm, whose folder
 name has the version in it), remove the agent and make it again.
@@ -111,7 +111,7 @@ cat > "$PLIST" <<EOF
 <dict>
 	<key>Label</key><string>com.berlin-flat-autopilot.radar</string>
 	<key>ProgramArguments</key>
-	<array><string>/bin/zsh</string><string>-lc</string><string>cd "$PWD" &amp;&amp; $CMD</string></array>
+	<array><string>/bin/zsh</string><string>-c</string><string>cd "$PWD" &amp;&amp; $CMD</string></array>
 	<key>WorkingDirectory</key><string>$PWD</string>
 	<key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string></dict>
 	<key>RunAtLoad</key><true/>
@@ -191,8 +191,11 @@ started at login from those folders.
   which hours; fixed times are better than an interval, because an interval task has no quiet hours.
 - All scans run in one thread, "Flat scans", in the repo folder: a helper thread started with `workspaceStrategy:
   { type: "root" }` makes each task with `bindToCurrentThread: true` and `freshSession: true` (setup step 8). A task
-  with `bindToCurrentThread: false` starts each run in a new git worktree from the public `main`, with no personal
-  folder and no packages: never make one. The thread's id and the task ids are in `lead.json`.
+  with `bindToCurrentThread: false` starts each run in a new git worktree from a remote's `main` (in a fresh clone,
+  the public repo's), with no personal folder and no packages: never make one. The thread's id and the task ids are
+  in `lead.json`.
+- To stop the scans, pause the tasks (`schedule_task` with `enabled: false`). Never delete the "Flat scans" thread:
+  T3 then deletes all its scan tasks.
 - The helper must be in full access: a task keeps the access mode of the thread that made it, and a scan that waits
   for an approval never ends. A thread cannot start another thread with more access than its own.
 - Each task's prompt names the lead agent's thread. To move to a new lead chat, update each task with

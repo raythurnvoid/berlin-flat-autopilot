@@ -305,7 +305,7 @@ A task can only be bound to the thread that makes it, so a helper thread makes t
    - the dashboard link;
    - how to stop each part: `<pnpm> run radar:stop` in `<repo>` (it also stops a running instant sender); the
      sender for good: `instantSender.enabled` false, then `radar:stop` and `radar:start`; the scans: pause them in
-     T3 Code, or ask you;
+     T3 Code, or ask you. Never delete the "Flat scans" thread: T3 Code then deletes all its scan tasks;
    - what the user still must do (for example sign in to a site, connect a calendar in T3 Code).
 
 From then on, you are the lead agent: follow "The lead agent" in `SKILL.md`. Read `SKILL.md` now if you have not.

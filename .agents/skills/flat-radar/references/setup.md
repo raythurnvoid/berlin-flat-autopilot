@@ -206,7 +206,8 @@ Do this for each site the user gave. Send nothing while you test.
    Then run `<pnpm> run try-source <name>`: one live load, it prints every ad it parsed and the share of missing
    facts. It saves nothing and sends nothing. Fix the parser until the numbers are right.
 5. **Check with the user.** Show 5 parsed ads next to the same ads on the page (title, rent, size, place, date).
-   Ask the user to confirm. Fix what they find.
+   Ask the user to confirm, and wait for the answer: do not go on to the next site or to step 6 before it, even
+   when the user said "continue" earlier. Fix what they find.
 6. **Notes.** If anyone can post on the site (not only agencies or housing companies), add the name to
    `privateSites` in `config.json` (cheap flats there get a scam warning). Write a `sites.md` section: the source
    name, the search link, the inbox link, how the contact form works (look at one ad page, do not send), and the
@@ -234,7 +235,7 @@ Do this for each site the user gave. Send nothing while you test.
    site needs no browser), and the sender CLI while the instant sender is off (step 7 checks it). Any other WARN
    (the dashboard, the demo site, no source on): fix it first.
 5. **Start at login (offer it).** The radar stops when the computer restarts. Ask if it should start by itself when
-   the user logs in. If yes, make it as `references/operations.md` says ("Start at login": a Task Scheduler task on
+   the user logs in, and wait for the answer (do not leave it as an open point for the end). If yes, make it as `references/operations.md` says ("Start at login": a Task Scheduler task on
    Windows, a LaunchAgent on macOS).
 
 ## 7. The instant sender

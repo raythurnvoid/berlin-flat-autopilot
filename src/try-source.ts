@@ -1,6 +1,6 @@
 // Reads one source once and prints what its parser found. It saves nothing and sends nothing: one load of the search
 // page. Use it to test a new source on the live page, and show the parsed ads to the user.
-// Run: vp env exec pnpm run try-source <source name>
+// Run: pnpm run try-source <source name>
 import { enrich_listing, type ScrapedListing } from "./listing.ts";
 import { all_sources } from "./sources/load.ts";
 

@@ -10,13 +10,16 @@ export const CONFIG_FILE = path.join(PERSONAL_DIR, "config.json");
 
 // The search rules. personal-template/config.json shows them all; a missing value takes the default below.
 // Strict objects: a typo in a field name is an error, not a silent default.
+const port = z.number().int().min(1).max(65535);
+const hour = z.number().int().min(0).max(24);
 const Settings = z.strictObject({
-	// Email of the Edge profile with the Playwriter extension. Sources that need your login are read there.
+	// Email of the browser profile (Chrome or Edge) with the Playwriter extension. Sources that need your login are read there.
 	browserEmail: z.string().default(""),
-	// Playwriter id of the same profile ("install:Edge:..."). Used when Playwriter shows the profile as not signed in.
+	// Playwriter id of the same profile ("install:Chrome:..." or "install:Edge:..."). Used when Playwriter shows the profile as not signed in.
 	browserId: z.string().optional(),
-	port: z.number().int().default(4477),
-	// The Gmail account of the search, as in mail.google.com/mail/u/<n>/: 0 is the first account signed in to Edge.
+	// The dashboard's port.
+	port: port.default(4477),
+	// The Gmail account of the search, as in mail.google.com/mail/u/<n>/: 0 is the first account signed in to that profile.
 	gmailAccount: z.number().int().default(0),
 	// The place you go to most days. The bike and walk times on the dashboard are to this point.
 	office: z
@@ -62,6 +65,11 @@ const Settings = z.strictObject({
 				})
 				.prefault({}),
 		})
+		// YYYY-MM-DD texts sort like the dates.
+		.refine((ideal) => ideal.moveInEarliest <= ideal.moveInLatest, {
+			message: "moveInEarliest must be on or before moveInLatest",
+			path: ["moveInLatest"],
+		})
 		.prefault({}),
 	// Names of your sources on sites where anyone can post an ad (not only agencies or housing companies). Very cheap
 	// flats there get a scam warning (src/listing.ts).
@@ -71,7 +79,7 @@ const Settings = z.strictObject({
 	demoSite: z
 		.strictObject({
 			enabled: z.boolean().default(false),
-			port: z.number().int().default(4480),
+			port: port.default(4480),
 		})
 		.prefault({}),
 	// The instant sender writes the first message to a new ideal flat within minutes. Off until you turn it on.
@@ -82,12 +90,15 @@ const Settings = z.strictObject({
 			provider: z.enum(["claude", "codex"]).default("claude"),
 			// A model of that provider. With "codex", set a Codex model here.
 			model: z.string().default("claude-sonnet-5-5"),
-			// It sends only from fromHour to toHour, in the PC's time.
-			fromHour: z.number().default(8),
-			toHour: z.number().default(23),
+			// It sends only from fromHour to toHour, in the PC's time: whole hours from 0 to 24.
+			fromHour: hour.default(8),
+			toHour: hour.default(23),
 		})
+		.refine((sender) => sender.fromHour < sender.toHour, { message: "fromHour must be smaller than toHour", path: ["toHour"] })
 		.prefault({}),
-});
+})
+	// The demo site and the dashboard cannot share a port.
+	.refine((config) => config.demoSite.port !== config.port, { message: "demoSite.port must differ from port", path: ["demoSite", "port"] });
 export type Settings = z.infer<typeof Settings>;
 
 // Reads a config file. A missing or wrong file stops with an error that names it, so no tool runs on the defaults

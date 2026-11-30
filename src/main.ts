@@ -19,7 +19,7 @@ const MESSAGES_FILE = path.join(PERSONAL_DIR, "data", "messages.json");
 const POLL_MINUTES = 15;
 const MAX_AGE_MS = MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 
-// The radar needs the Edge profile with Playwriter: its email or its Playwriter id (pick_browser in browser.ts).
+// The radar needs the browser profile (Chrome or Edge) with Playwriter: its email or its Playwriter id (pick_browser in browser.ts).
 // The demo site needs no browser.
 if (!config.browserEmail && !config.browserId && !config.demoSite.enabled) {
 	console.error(`Set "browserEmail" or "browserId" in ${CONFIG_FILE}. See personal-template/config.json and the README.`);

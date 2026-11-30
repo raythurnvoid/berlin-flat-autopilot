@@ -13,6 +13,11 @@ personal folder (`sites.md`), never in the repo.
   user's name, email, phone number, or any landlord's name, number, address or listing id into the repo.
 - Use `pnpm` through Vite Plus when it is installed: `vp env exec pnpm ...`. Without it, plain `pnpm ...`. No
   `npm`, `npx`, `bun`, or Python.
+- It runs on macOS and Windows. Run the commands in the skill in bash or zsh: on Windows that means Git Bash (in
+  PowerShell, `curl` is not the real curl; use `curl.exe`). For small file jobs (a lock, a JSON filter) use a short
+  Node script, which works the same on both.
+- Read the skill by its path, `.agents/skills/flat-radar/SKILL.md`. `.claude/skills` links to it for Claude Code,
+  but on a Windows clone it can be a plain text file.
 - Node runs the `.ts` files directly (type stripping). Use only erasable TypeScript: no enums, namespaces, or
   parameter properties. Keep the `.ts` extension in imports.
 - Follow each site's terms. Never solve a robot check by code, and never try to hide the bot from a site. When a
@@ -25,7 +30,7 @@ personal folder (`sites.md`), never in the repo.
 - Each source parser is a pure function from page HTML (or DOM card data) to `ScrapedListing[]`. Missing facts are
   `null`, never `0`. `src/sources/example-site.ts` shows the shape, with its test in `src/sources/sources.test.ts`.
   Test a user's source read-only with `pnpm run try-source <name>`.
-- Setting it up for a new user: `.agents/skills/flat-radar/references/setup.md`. `pnpm run doctor` checks the PC.
+- Setting it up for a new user: `.agents/skills/flat-radar/references/setup.md`. `pnpm run doctor` checks the computer.
 - The search rules come from the user's `config.json` (`src/settings.ts`). Tests use the defaults there, not the
   user's config.
 - The dashboard is one plain HTML file, `public/index.html`, with no build step.

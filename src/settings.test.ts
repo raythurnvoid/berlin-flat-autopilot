@@ -35,4 +35,29 @@ describe("read_settings", () => {
 		expect(() => read_settings(config("date.json", '{ "ideal": { "moveInLatest": "1.4.2027" } }'))).toThrow(/moveInLatest/);
 		expect(() => read_settings(config("rent.json", '{ "keepMaxRentWarm": 1500.5 }'))).toThrow(/keepMaxRentWarm/);
 	});
+
+	it("needs sender hours from 0 to 24, with fromHour before toHour", () => {
+		const hours = (fromHour: number, toHour: number) =>
+			read_settings(config("hours.json", JSON.stringify({ instantSender: { fromHour, toHour } })));
+		expect(hours(0, 24).instantSender).toMatchObject({ fromHour: 0, toHour: 24 });
+		expect(() => hours(8.5, 23)).toThrow(/fromHour/);
+		expect(() => hours(8, 25)).toThrow(/toHour/);
+		expect(() => hours(-1, 23)).toThrow(/fromHour/);
+		expect(() => hours(23, 8)).toThrow("fromHour must be smaller than toHour");
+		expect(() => hours(8, 8)).toThrow("fromHour must be smaller than toHour");
+	});
+
+	it("needs ports from 1 to 65535, and another port for the demo site", () => {
+		expect(() => read_settings(config("port0.json", '{ "port": 0 }'))).toThrow(/port/);
+		expect(() => read_settings(config("port-big.json", '{ "port": 70000 }'))).toThrow(/port/);
+		expect(() => read_settings(config("demo-port.json", '{ "demoSite": { "port": 4477.5 } }'))).toThrow(/demoSite\.port/);
+		expect(() => read_settings(config("same-port.json", '{ "port": 4480 }'))).toThrow("demoSite.port must differ from port");
+	});
+
+	it("needs moveInEarliest on or before moveInLatest", () => {
+		const dates = (moveInEarliest: string, moveInLatest: string) =>
+			read_settings(config("dates.json", JSON.stringify({ ideal: { moveInEarliest, moveInLatest } })));
+		expect(dates("2027-04-01", "2027-04-01").ideal.moveInLatest).toBe("2027-04-01");
+		expect(() => dates("2027-04-02", "2027-04-01")).toThrow("moveInEarliest must be on or before moveInLatest");
+	});
 });

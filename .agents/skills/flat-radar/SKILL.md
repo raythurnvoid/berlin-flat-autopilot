@@ -1,6 +1,6 @@
 ---
 name: flat-radar
-description: Run, check, fix and improve the Berlin flat autopilot (this repo) - the radar app that reads the rental sites the user added, the instant sender that writes to a new ideal flat within minutes, the scheduled scan that splits the sites over parallel workers, and the lead agent the user talks to. Holds what earlier agents learned about the browser setup (Playwriter, Edge), inboxes, message style, scam checks and Berlin renting terms. Use for any work on this repo, to set it up for a user (references/setup.md), for a scheduled scan, for the instant sender, or when the user asks about flats, replies, calls or a contract.
+description: Run, check, fix and improve the Berlin flat autopilot (this repo) - the radar app that reads the rental sites the user added, the instant sender that writes to a new ideal flat within minutes, the scheduled scan that splits the sites over parallel workers, and the lead agent the user talks to. Holds what earlier agents learned about the browser setup (Playwriter, Chrome or Edge), inboxes, message style, scam checks and Berlin renting terms. Use for any work on this repo, to set it up for a user (references/setup.md), for a scheduled scan, for the instant sender, or when the user asks about flats, replies, calls or a contract.
 ---
 
 # Berlin Flat Autopilot
@@ -19,24 +19,31 @@ The system has four parts:
 - **The lead agent** is the one T3 Code thread the user talks to. It tells the user what needs a decision and turns
   the user's decisions into rules ("The lead agent").
 
-Every agent shares four things: the user's browser (Edge with Playwriter, signed in to the user's accounts), the
-**message log** (`data/messages.json`), the user's calendar, and these instructions (this skill).
+Every agent shares four things: the user's browser (Chrome or Edge with Playwriter, signed in to the user's
+accounts), the **message log** (`data/messages.json`), the user's calendar, and these instructions (this skill).
 
 Read `README.md` and `AGENTS.md` first.
 
+**Commands.** The user may be on macOS or Windows. Run the commands below in bash or zsh; on Windows that means
+Git Bash (from PowerShell, plain `bash` can be WSL or missing: call `& "C:\Program Files\Git\bin\bash.exe" -lc '...'`).
+`pnpm` below means `vp env exec pnpm` when the `vp` command exists, else plain `pnpm`. Use `curl` for the radar's API
+(in PowerShell it must be `curl.exe`) and short Node scripts for files.
+
 **The personal folder.** Personal files live next to the repo, never inside it: the repo folder name plus
-`-personal`, for example `../berlin-flat-autopilot-personal/` (`PERSONAL_DIR` in `src/settings.ts`). Below,
+`-personal`, for example `~/berlin-flat-autopilot-personal` (macOS) or
+`C:\Users\<name>\berlin-flat-autopilot-personal` (Windows) (`PERSONAL_DIR` in `src/settings.ts`). Below,
 `<personal>` means that folder. It holds `config.json` (the search rules), `profile.md` (facts about the user that
 agents may use), `message-template.md`, `sites.md` (the notes about each site the user uses: links, forms, limits),
 `contacts.md` (phone numbers of flat contacts), `viewings.md` (booked calls), `data/` (`listings.json`,
 `messages.json`, `images/`, `inbox-seen.json`), `logs/`
 (`radar.log`, `sender.log`, `agent-scans.md` = the scan journal, `send-lock.txt`, `claims/`, `open-leads.md`),
-`sources/` (the code that reads each site), `inbox/` (optional inbox readers), `accounts/` and `documents/`. Never
+`sources/` (the code that reads each site), `inbox/` (optional inbox readers), `accounts/`, `documents/`, and
+`lead.json` (the repo path and the lead agent's thread id, written at the end of the setup). Never
 commit anything from it. All site-specific code and notes live there, never in the repo: the repo names no real
 site.
 
 **Demo mode.** With `demoSite.enabled` in `config.json`, the built-in `example-site` source reads the demo site
-(`src/demo-site.ts`), a fake rental site on this PC with fake landlords who answer. Its `sites.md` section says how
+(`src/demo-site.ts`), a fake rental site on this computer with fake landlords who answer. Its `sites.md` section says how
 to read, send and answer there (plain HTTP, no browser). Treat it like any other site.
 
 ## What to read
@@ -49,7 +56,7 @@ Read only the file you need. Search it by keyword when it is long.
 | `<personal>/config.json` and `src/settings.ts`         | need the user's rules (rent, size, distance, dates)          |
 | [references/search.md](references/search.md)           | need to know what the user looks for and how ideal works     |
 | `<personal>/sites.md`                                  | send, read an inbox, fix a source, or a site looks different |
-| [references/browser.md](references/browser.md)         | use Playwriter, Edge tabs or Gmail                           |
+| [references/browser.md](references/browser.md)         | use Playwriter, browser tabs or Gmail                        |
 | [references/berlin.md](references/berlin.md)           | meet a German term or a Berlin renting rule                  |
 | [references/operations.md](references/operations.md)   | start, stop, restart, read logs, run checks, or test code    |
 | [references/honesty.md](references/honesty.md)         | read a reply, or check that a landlord or broker is honest   |
@@ -74,7 +81,7 @@ These hold for the lead agent, the scan agent, every worker and the instant send
 - **Follow each site's terms.** Never solve a robot check, and never try to hide the bot from a site. When a site
   asks for a check, report it to the user.
 - **Never type a password, and never make a new account.** An agent may press a "Continue with Google" button and
-  pick the search's Gmail account (`gmailAccount`) that is already signed in in Edge. Any other login page (a
+  pick the search's Gmail account (`gmailAccount`) that is already signed in in the browser. Any other login page (a
   password, its own robot check) goes to the user.
 - **Close only the tabs you opened.** Never close the user's tabs or the radar's tabs.
 - **No personal data in the repo.** Names, numbers, addresses, ids and messages stay in `<personal>`.
@@ -83,8 +90,8 @@ These hold for the lead agent, the scan agent, every worker and the instant send
 
 Start every session and every scan with:
 
-```powershell
-vp env exec pnpm run health
+```bash
+pnpm run health
 ```
 
 It prints, per site: the last state, how many cards it found and kept, the share of kept flats with missing size,
@@ -92,7 +99,7 @@ rooms, post date, place or photos, the problems in the log of the last 24 hours,
 number that is worse than before, or a source in `error`, is the first thing to look at.
 
 When something about the setup looks wrong (the radar does not start, the browser or the sender CLI is missing),
-run `vp env exec pnpm run doctor`. It prints one line per check, with the fix for each failed one.
+run `pnpm run doctor`. It prints one line per check, with the fix for each failed one.
 
 ## Learn and save (do this in every session)
 
@@ -111,7 +118,10 @@ pick one from their examples, say which, and ask once.
    `<personal>/sites.md`, not in the repo.
 2. **No personal data.** Never write the user's or a contact's name, phone number, email, profile link or id, or
    the address of a real flat, into the repo. Tests use made-up addresses and ids (like `example-site:1234567890`).
-3. **Check.** If code changed, run `vp env exec pnpm run typecheck` and `vp env exec pnpm run test`. Prove a fix by
+   **In demo mode,** save only lessons about the tools and the code (a command, a selector, a bug). Never save a
+   lesson about landlords, replies, scams or sites from the demo: its landlords are fake and follow a script, so
+   what they do says nothing about real people.
+3. **Check.** If code changed, run `pnpm run typecheck` and `pnpm run test`. Prove a fix by
    turning it off and seeing its test fail (`references/operations.md`).
 4. **Commit.** Commit learnings in the user's own copy of the repo (their fork). Stage only the files you changed,
    by name, and never a file from `<personal>`. Write a short commit message. Push only to `origin`,
@@ -163,22 +173,32 @@ report to it; it is the only agent that speaks with the user about decisions.
   each new call.
 - **Times.** If the user lives in another time zone, write the user's time first and Berlin time in
   brackets: "12:30 your time (13:30 Berlin)". Landlords, `viewings.md` and the messages use Berlin time.
+- **Where things are.** `<personal>/lead.json` holds `repo` (the repo path), `projectId` (the T3 project),
+  `leadThreadId` (this chat) and `scanTaskIds` (the scan tasks). A new or compacted chat reads it first.
+- **A new lead chat.** The scans send news to the thread id written in each task's prompt. When the user moves to a
+  new chat (the old one got too long, or was deleted), make the new chat the lead agent: read `lead.json`, get the
+  new chat's thread id (`parentThreadId` from `orchestrator_capabilities`), then for each task in
+  `list_scheduled_tasks` call `schedule_task` with its `scheduledTaskId` and the same prompt with the new thread id
+  (change nothing else). Check with `list_scheduled_tasks`, then write the new id into `lead.json`.
 
 ## Scheduled scan
 
 **Set it up once.** Make T3 Code scheduled tasks with the `schedule_task` tool that run the prompt below. A few
 fixed times a day are enough, for example 09:00, 13:00, 18:00 and 22:00; run it every hour if speed matters more
 than tokens. Make each task with `bindToCurrentThread: false`, so every scan gets its own thread and never posts into
-the lead agent's thread, and replace `<lead agent thread id>` in the prompt with the lead agent's thread id. Use fixed-time tasks, not an interval, when you want quiet hours. `schedule_task` copies the model of
-the thread that makes the task, so make the tasks from a thread on the model you want for scans. To move a scan
-time, change the existing task's `timeOfDay`; do not delete and create it. After a change of the PC's time zone,
+the lead agent's thread, and replace `<lead agent thread id>` in the prompt with the lead agent's thread id. Use
+fixed-time tasks, not an interval, when you want quiet hours. `schedule_task` copies the model and the access mode
+of the thread that makes the task, so make the tasks from a thread on the model you want for scans, in full access
+(`runtimeMode` `full-access` in `orchestrator_capabilities`): a scan runs when nobody watches, and a scan that asks
+for approval waits forever. To move a scan
+time, change the existing task's `timeOfDay`; do not delete and create it. After a change of the computer's time zone,
 a task can keep the old zone until it runs once: set another minute, then the right one.
 
 The prompt for each task:
 
 ```text
-Scan for flats. You are in the berlin-flat-autopilot repo. Load the `flat-radar` skill
-(.agents/skills/flat-radar/SKILL.md) and follow its "Scheduled scan" section step by step. Start with step 0: if
+Scan for flats. You are in the berlin-flat-autopilot repo. Read the flat-radar skill at
+.agents/skills/flat-radar/SKILL.md and follow its "Scheduled scan" section step by step. Start with step 0: if
 another scan thread is still running, stop at once. Otherwise you are the scan agent: start the scan, run the
 health check, read the log since the last journal line, review the ideal flats, then run steps 4 and 5 in
 parallel workers, exactly as "Workers" says (on the model this task runs on).
@@ -204,10 +224,10 @@ not only those of your own run. The steps:
    radar's own timer), wait for that run: it counts as the scan. Otherwise start one and wait. A run takes about 2
    to 7 minutes (ad checks make it longer); poll for up to 10 minutes before you suspect a hang.
 
-   ```powershell
-   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4477/api/run -ContentType application/json -Body "{}"
+   ```bash
+   curl -s -m 60 -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:4477/api/run
    # Then poll every ~15 s until "running" is false:
-   (Invoke-RestMethod http://127.0.0.1:4477/api/state -TimeoutSec 60).running
+   curl -s -m 60 http://127.0.0.1:4477/api/state | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).running"
    ```
 
    If the server does not answer three times in a row, the app is down: restart it (`references/operations.md`)
@@ -227,15 +247,16 @@ not only those of your own run. The steps:
    last journal line and the last lines of the scan journal (`<personal>/logs/agent-scans.md`). In a git worktree,
    run `health` from the main checkout (`git worktree list` shows it).
 3. **Review ideal flats.** In `/api/state`, ideal flats have `idealMisses: []` and status `new` (rules:
-   `config.json` and `references/search.md`). Filter with Node (`node -e` on the JSON), not PowerShell:
-   `ConvertFrom-Json` turns an empty array into nothing, so a PowerShell filter finds 0 ideal flats.
+   `config.json` and `references/search.md`). Filter with Node, not PowerShell (`ConvertFrom-Json` turns an empty
+   array into nothing, so a PowerShell filter finds 0 ideal flats):
+   `curl -s -m 60 http://127.0.0.1:4477/api/state | node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); for (const l of s.listings) if (l.idealMisses.length === 0 && l.status === 'new') console.log(l.id, l.title)"`.
    - **Floor.** For each ideal flat whose `floor` is `null`, read its `description` and look at its photos
      (`<personal>/data/images/<id with ":" as "_">/`). `ground`: a photo shows the window at street level, or the
      text says Erdgeschoss, EG, Hochparterre or Souterrain. `upper`: a view from above the street (rooftops, tree
      tops), or the text names an upper floor. `unclear`: no photo shows the outside. Do not guess.
 
-     ```powershell
-     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4477/api/listings/$([uri]::EscapeDataString($id))/floor" -ContentType application/json -Body '{"floor":"upper"}'
+     ```bash
+     curl -s -m 60 -X POST -H "Content-Type: application/json" -d '{"floor":"upper"}' "http://127.0.0.1:4477/api/listings/$id/floor"
      ```
 
    - **Warm rent.** The radar reads many card prices as cold rent and adds about 3 €/m² (`rentWarmEstimated: true`,
@@ -245,8 +266,8 @@ not only those of your own run. The steps:
      and do not add estimates for them. When the text gives the warm price, save it; when it gives only a cold
      price, leave it and ask. Do the same in steps 4 and 5 whenever a reply shows another warm rent.
 
-     ```powershell
-     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4477/api/listings/$([uri]::EscapeDataString($id))/rent" -ContentType application/json -Body '{"rentWarm":900}'
+     ```bash
+     curl -s -m 60 -X POST -H "Content-Type: application/json" -d '{"rentWarm":900}' "http://127.0.0.1:4477/api/listings/$id/rent"
      ```
 
    - **Skip from the stored data first.** Look at the first photos and the stored description of every new ideal
@@ -312,23 +333,26 @@ not only those of your own run. The steps:
      Write and ask rather than skip a flat for a missing fact. **WG rooms and short WG sublets:** the first question
      is whether the Anmeldung is possible; send no documents and book no call before a written yes, because most
      short sublets do not allow it.
-   - **Send** through the site's own contact form in the user's Edge profile with Playwriter (`browser.md`), unless
+   - **Send** through the site's own contact form in the user's browser profile with Playwriter (`browser.md`), unless
      the site's notes say otherwise (the demo site takes plain HTTP requests). First
      list the open tabs (`context.pages()` URLs): the page you need (a login, an ad) is often already open; use it as
      it is. Form notes per site are in `<personal>/sites.md`. Check the success page before any retry, so a flat
      never gets two messages. A robot check, a login page, or a form that needs an upload or a new account: skip the
      flat for now and report it.
    - **Record** each sent message at once with `lane.sh lane-record <file>` (workers) or
-     `vp env exec pnpm run record-messages <file>` (never by hand; fields `listingId`, `direction: "sent"`, `site`,
+     `pnpm run record-messages <file>` (never by hand; fields `listingId`, `direction: "sent"`, `site`,
      `from`, `to`, `text`, `at`). `lane-record` also marks the flat `contacted`; after `record-messages`, do it
      yourself:
 
-     ```powershell
-     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:4477/api/listings/$([uri]::EscapeDataString($id))/status" -ContentType application/json -Body '{"status":"contacted"}'
+     ```bash
+     curl -s -m 60 -X POST -H "Content-Type: application/json" -d '{"status":"contacted"}' "http://127.0.0.1:4477/api/listings/$id/status"
      ```
 
+     A listing id (`<source>:<id>`) uses only letters, digits, `_`, `-` and one `:`, so it needs no escaping in the
+     URL.
+
 5. **Read replies.** The workers do this step, every run, also while `send-lock.txt` exists. Answer every reply in
-   the same scan that reads it. Look in the user's Edge profile. Call Playwriter only through the toolkit in `src/lane/` or
+   the same scan that reads it. Look in the user's browser profile. Call Playwriter only through the toolkit in `src/lane/` or
    `node <repo>/node_modules/playwriter/bin.js`, the same version as the app; `pnpx playwriter` can hang and drop the
    sessions (`browser.md`).
    - **Waiting contacts first.** Before the inboxes, list every call in `viewings.md` that is not cancelled and still
@@ -384,7 +408,7 @@ not only those of your own run. The steps:
      Before you accept or offer, read `viewings.md` and the user's calendar for that day, and keep at least 1 hour
      from every call and meeting. Right after you send, add the call to `viewings.md` (also when it waits for their
      OK) and to the calendar: 1 hour, `timeZone` "Europe/Berlin" (give the start and end with the Berlin offset,
-     like `2027-02-10T18:00:00+01:00`: a plain local time is read in the PC's time zone), a 15-minute reminder, the
+     like `2027-02-10T18:00:00+01:00`: a plain local time is read in the computer's time zone), a 15-minute reminder, the
      title "Flat call: <who> – <street>, <warm rent>" (add "(not confirmed)" until they say OK), and a description
      with the site, the flat facts, the questions to ask and the radar link. Search the calendar for the listing id
      first, so a call never gets two events. Add no guests, so nobody gets an email. A moved call: update the event.
@@ -448,9 +472,15 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
 **The scan agent, after step 3:**
 
 1. **The send lock.** Do the checks at the top of step 4 (another thread answering the chats, read the template
-   again). Then create `logs/send-lock.txt` with `New-Item -ItemType File` in a command of its own (no `-Force`).
-   Only when it succeeds, write "scan workers" and the time in it, in a second command. When it fails, the file is
-   someone else's: never write to it (the instant sender deletes only a lock with its own text). Find the owner:
+   again). Then take the lock with one command that creates the file only when it does not exist yet (`wx`) and
+   writes your text in the same step:
+
+   ```bash
+   node -e "require('fs').writeFileSync(process.argv[1], process.argv[2], { flag: 'wx' })" "<personal>/logs/send-lock.txt" "scan workers $(date -u +%Y-%m-%dT%H:%MZ)"
+   ```
+
+   When it fails with `EEXIST`, the file is someone else's: never write to it (the instant sender deletes only a
+   lock with its own text). Find the owner:
    - the instant sender (text "instant sender", a "start" line in `sender.log`): poll every 15 s until the file is
      gone (it takes a few minutes); when `sender.log` shows the sender already ended, delete the lock and say so;
    - a scan thread that `failed` or was `interrupted`, and whose run folder has had no new file for an hour: delete
@@ -470,7 +500,7 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
    scan run folder of an earlier scan. Keep other projects' sessions and the radar's own. Many stale sessions make
    new ones fail to connect for half an hour.
 4. **Start up to 6 workers, all in one message,** so they run in parallel. More tabs fighting for the front of one
-   Edge window are too many. Make one job per site in `<personal>/sites.md`, plus a `mail` job for Gmail, and spread
+   browser window are too many. Make one job per site in `<personal>/sites.md`, plus a `mail` job for Gmail, and spread
    the jobs over the workers so each worker has about the same work. Each worker runs its jobs **one after the
    other**. Write the split into `lane-brief.md`, so the next scan can reuse it.
 
@@ -518,13 +548,14 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
 - **Files stay in your folder.** Use absolute paths into the run folder for every scratch file, never the repo
   folder (the shell's current folder).
 - **Claim before you send,** and before you store an offer you found yourself. Create
-  `<personal>/logs/claims/<listing id with ":" as "_">` with `New-Item -ItemType File` (no `-Force`) and write your
-  job and the time in it. If it exists, another sender has the flat: do not send. A job that runs a second time and
+  `<personal>/logs/claims/<listing id with ":" as "_">` with your job and the time in it, with the same `wx` command
+  as the send lock ("The scan agent, after step 3"). If it fails with `EEXIST`, another sender has the flat: do not
+  send. A job that runs a second time and
   finds its own claim first checks the site's sent messages. Claims stay; they show who wrote when.
 - **The toolkit.** Use the tools in `src/lane/`; do not write your own Playwriter wrapper, inbox reader or feed
-  collector. Run them in Git Bash from your job folder as `bash <repo>/src/lane/lane.sh <tool> ...`. From
-  PowerShell, plain `bash` can be WSL or missing: call
-  `& "C:\Program Files\Git\bin\bash.exe" <repo>/src/lane/lane.sh <tool> ...`.
+  collector. Run them in bash from your job folder as `bash <repo>/src/lane/lane.sh <tool> ...` (on Windows in Git
+  Bash; from PowerShell, plain `bash` can be WSL or missing: call
+  `& "C:\Program Files\Git\bin\bash.exe" <repo>/src/lane/lane.sh <tool> ...`).
   - `pw new <job>` (own session, tab group `scan-<job>`; it needs `browserId` in `config.json`), `pw tab <url>` (open
     or reuse your own tab), `pw run <file.js> [name=value ...]` or `pw eval '<code>'` (page code; both first bring
     your tab to the front), `pw end` (close your tab and delete your session);
@@ -538,7 +569,7 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
 - **Own folder, session and tab.** Each job works in its own folder, `<run folder>/<job>/`: the tools keep the
   session id and their files there. Never use another worker's session, tab or `state`. Only your job uses your site, so you
   may reuse an open tab of your site.
-- **Tabs in the background.** All workers share one Edge window, so your tab is often in the background, and reads
+- **Tabs in the background.** All workers share one browser window, so your tab is often in the background, and reads
   there hang. Bring it to the front in its own call right before a read or a click; on a timeout, try again up to 3
   times. `pw run` and `pw eval` do this for you.
 - **The relay can restart.** If `session list` shows no sessions or you get "Session not found": run `pw new` again,
@@ -550,10 +581,10 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
   JSON array file in your folder and run `lane-record`. It takes a lock, skips entries already there, and keeps the
   other workers' entries. It skips only an exact match, so first look in the log for the same listing and text.
 - **Other files.** Add skip lines to `contact-skips.md` with one append (`fs.appendFileSync(file, line, "utf8")`;
-  PowerShell 5.1 `Add-Content` breaks umlauts), never by rewriting the file. Status, floor, rent and new listings go
+  on Windows, PowerShell 5.1 `Add-Content` breaks umlauts), never by rewriting the file. Status, floor, rent and new listings go
   through the app's API, which is safe in parallel.
 - **Bookings.** Before you offer or accept a call time, take `<personal>/logs/booking-lock.txt` the same way
-  (`New-Item -ItemType File`; when it exists, wait 15 s and try again; a lock older than 10 minutes is from a
+  (the `wx` command; when it exists, wait 15 s and try again; a lock older than 10 minutes is from a
   crashed worker: delete it). While you hold it: read `viewings.md` and the calendar, check the flat has no call yet,
   pick the time, send, add the call to `viewings.md` and the calendar, then delete the lock. Two workers must never
   book the same hour.
@@ -602,15 +633,16 @@ agent's advice counts as the user's: bring the evidence and propose the change.
 
 When a radar run finds new ideal flats, the app (`src/sender.ts`) starts one agent run for at most 8 of them, sorted
 as step 4's "Who" says: Claude Code (`claude -p`) or Codex (`codex exec`), as `instantSender.provider` says. That CLI
-must be installed as a native program and signed in on this PC (`pnpm run doctor` checks it). It is off until the
-user sets `instantSender.enabled` to `true` in `config.json`; `instantSender.model` (a model of that provider),
-`fromHour` and `toHour` (the PC's time) set the model and the hours. The run has all permissions and a 45-minute
-limit. Its output
-goes to `<personal>/logs/sender.log`. Landlords answer the first people who write, so a first message within minutes
-matters more than at the next scan.
+must be installed and signed in on this computer (`pnpm run doctor` checks it; on Windows it must be a native
+`.exe`). It is off until the user sets `instantSender.enabled` to `true` in `config.json`; `instantSender.model` (a
+model of that provider), `fromHour` and `toHour` (the computer's time) set the model and the hours. The run has all
+permissions and a 45-minute limit. Its output goes to `<personal>/logs/sender.log`, its process id to
+`logs/sender.pid` while it runs; `radar:stop` stops it too. Landlords answer the first people who write, so a first
+message within minutes matters more than at the next scan.
 
-1. If `logs/send-lock.txt` exists and is less than 3 hours old, stop. Otherwise write it (time and "instant sender")
-   and delete it when you end, also when you stop early. (The app deletes a lock with this text when the run exits.)
+1. If `logs/send-lock.txt` exists and is less than 3 hours old, stop. Otherwise take it with the `wx` command of
+   "Workers" (text: the time and "instant sender") and delete it when you end, also when you stop early. (The app
+   deletes a lock with this text when the run exits, and `radar:stop` does too.)
    You start in the repo folder: make `<personal>/scratch/instant-<time>/` and write every working file (message
    JSON, scripts, screenshots) there, with absolute paths. Start your Playwriter session from that folder with
    `bash <repo>/src/lane/lane.sh pw new instant` (tab group `scan-instant`), use the toolkit of "Workers", and end

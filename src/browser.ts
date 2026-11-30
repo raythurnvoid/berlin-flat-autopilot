@@ -4,7 +4,7 @@ const TIME_LIMIT_MS = 2 * 60_000;
 
 export type BrowserProfile = { browserEmail: string; browserId?: string | undefined };
 
-// Playwriter sometimes reports the right Edge profile as "not signed in" (email null), so the saved id is the fallback.
+// Playwriter sometimes reports the right browser profile as "not signed in" (email null), so the saved id is the fallback.
 export function pick_browser(browsers: ExtensionBrowser[], profile: BrowserProfile) {
 	return (
 		browsers.find((browser) => browser.email?.toLowerCase() === profile.browserEmail.toLowerCase()) ??
@@ -21,16 +21,16 @@ export function with_time_limit<T>(promise: Promise<T>, ms: number, message: str
 	return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
-// Connects to the user's Edge profile. The "flats" group is for tabs this connection creates.
+// Connects to the user's browser profile (Chrome or Edge). The "flats" group is for tabs this connection creates.
 async function connect(profile: BrowserProfile) {
 	return await connectViaExtension({
 		tabGroup: "flats",
 		selectBrowser: (browsers) => pick_browser(browsers, profile),
 	}).catch((error: unknown) => {
-		// Playwriter's own text says to install the extension in Chrome. Here it is installed in Edge; it only lost its link.
+		// Playwriter's own text says to install the extension. It is installed (in Chrome or Edge); it only lost its link.
 		if (error instanceof Error && error.message.includes("extension is not connected")) {
 			throw new Error(
-				'The Playwriter extension in Edge is not connected. Click its icon in an Edge tab of the flats profile, then press "Check now".',
+				'The Playwriter extension is not connected. Click its icon in a tab of the flats profile (Chrome or Edge), then press "Check now".',
 			);
 		}
 		throw error;
@@ -38,7 +38,7 @@ async function connect(profile: BrowserProfile) {
 }
 
 // For a source that needs the user's own browser (a login, or a page built by scripts). Opens url in a new tab of
-// the user's Edge, waits for the result cards, runs read, and closes the tab.
+// the user's browser, waits for the result cards, runs read, and closes the tab.
 export async function read_in_browser<T>(
 	profile: BrowserProfile,
 	url: string,
@@ -67,6 +67,6 @@ export async function read_in_browser<T>(
 			}
 		})(),
 		TIME_LIMIT_MS,
-		`No answer from the browser in ${TIME_LIMIT_MS / 60_000} minutes. The Playwriter relay or the Edge tab may be stuck.`,
+		`No answer from the browser in ${TIME_LIMIT_MS / 60_000} minutes. The Playwriter relay or the browser tab may be stuck.`,
 	);
 }

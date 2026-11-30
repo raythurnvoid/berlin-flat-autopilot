@@ -1,5 +1,5 @@
 // Prints how well each source worked, so an agent can see what to improve.
-// Run: vp env exec pnpm run health
+// Run: pnpm run health
 import fs from "node:fs";
 import path from "node:path";
 import type { Listing } from "./listing.ts";
@@ -14,7 +14,7 @@ const STORE_FILE = path.join(PERSONAL_DIR, "data", "listings.json");
 // The radar has not run yet, or this is a git worktree with no personal folder next to it. Fail loudly instead
 // of printing an empty report.
 if (!fs.existsSync(STORE_FILE)) {
-	console.error(`No data at ${STORE_FILE}. Start the radar once (vp env exec pnpm start), and run this from the main checkout of the repo.`);
+	console.error(`No data at ${STORE_FILE}. Start the radar once (pnpm run radar:start), and run this from the main checkout of the repo.`);
 	process.exit(1);
 }
 const store = read_store(STORE_FILE);

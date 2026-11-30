@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { demo_ads, due_replies, NEW_AD_MS, REPLY_DELAY_MS, search_page, type DemoMessage } from "./demo-site.ts";
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { demo_ads, due_replies, NEW_AD_MS, REPLY_DELAY_MS, search_page, start_site, type DemoMessage } from "./demo-site.ts";
 import { ideal_misses } from "./ideal.ts";
 import { enrich_listing } from "./listing.ts";
 import { settings } from "./settings.ts";
@@ -26,6 +31,47 @@ describe("demo_ads", () => {
 			.map((listing) => listing.id);
 		expect(ideal).toEqual(["example-site:1010", "example-site:1005", "example-site:1004", "example-site:1001"]);
 		expect(scraped[0]).toMatchObject({ url: "http://127.0.0.1:4480/offers/1012", rooms: 2 });
+	});
+});
+
+describe("start_site", () => {
+	let server: http.Server;
+	let base = "";
+	let messagesFile = "";
+	const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-site-"));
+	beforeAll(async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		server = start_site(0, dataDir);
+		await new Promise((resolve) => server.once("listening", resolve));
+		base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		messagesFile = path.join(dataDir, "messages.json");
+	});
+	afterAll(async () => {
+		await new Promise((resolve) => server.close(resolve));
+		fs.rmSync(dataDir, { recursive: true, force: true });
+	});
+	const post = (url: string, message: string) => fetch(`${base}${url}`, { method: "POST", body: new URLSearchParams({ message }) });
+	const read = () => JSON.parse(fs.readFileSync(messagesFile, "utf8")) as DemoMessage[];
+
+	it("takes only POST /offers/<id>/contact and POST /inbox/<id>/reply", async () => {
+		expect((await post("/offers/1001/contact", "Hallo!")).status).toBe(200);
+		expect((await post("/inbox/1001/reply", "Gern!")).status).toBe(200);
+		expect((await post("/offers/1001/reply", "wrong")).status).toBe(404);
+		expect((await post("/inbox/1001/contact", "wrong")).status).toBe(404);
+		expect(read().map((message) => message.text)).toEqual(["Hallo!", "Gern!"]);
+	});
+
+	it("keeps a landlord answer that comes in while our message loads", async () => {
+		const request = http.request(`${base}/inbox/1001/reply`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+		const done = new Promise<number>((resolve) => request.on("response", (response) => resolve(response.statusCode ?? 0)));
+		request.write("message=Passt");
+		// The site's timer adds the answer while the body is still on its way.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		const answer: DemoMessage = { adId: "1001", from: "landlord", name: "Anna Muster", email: "", text: "Wann?", at: new Date().toISOString() };
+		fs.writeFileSync(messagesFile, JSON.stringify([...read(), answer]));
+		request.end(" gut");
+		expect(await done).toBe(200);
+		expect(read().map((message) => message.text)).toEqual(["Hallo!", "Gern!", "Wann?", "Passt gut"]);
 	});
 });
 

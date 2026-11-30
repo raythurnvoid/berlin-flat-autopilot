@@ -1,24 +1,26 @@
-# Browser (Playwriter And Edge)
+# Browser (Playwriter, Chrome Or Edge)
 
-Sources that need the user's login are read in the user's own Edge through the Playwriter extension. The agents
-also read the inboxes (the sites, Gmail) and send messages there. The "flats profile" below is the Edge profile
+Sources that need the user's login are read in the user's own browser (Google Chrome or Microsoft Edge) through
+the Playwriter extension. The agents also read the inboxes (the sites, Gmail) and send messages there. The "flats profile" below is the browser profile
 with the Playwriter extension, named in the personal `config.json`.
 
 ## Setup
 
-- Install the Playwriter extension in one Edge profile and click its icon in a tab to connect it.
+- Install the Playwriter extension in one Chrome or Edge profile (in Edge, first allow extensions from other
+  stores) and click its icon in a tab to connect it.
 - In `config.json`: `browserEmail` is that profile's email, and `browserId` is its Playwriter key
-  (`install:Edge:...`, from `playwriter browser list`). `src/browser.ts` connects with `connectViaExtension`, by
-  email first, by key when Playwriter shows the profile as "(not signed in)". Never write the email into the repo.
+  (`install:Chrome:...` or `install:Edge:...`, from `playwriter browser list`). `src/browser.ts` connects with
+  `connectViaExtension`, by email first, by key when Playwriter shows the profile as "(not signed in)". Never write
+  the email into the repo.
 - The user keeps one window of the flats profile open, signed in to the sites and Gmail (the Gmail account in
-  `gmailAccount`, `mail.google.com/mail/u/<gmailAccount>/`). Agents never start or restart Edge: a restart can log
-  the sites out.
+  `gmailAccount`, `mail.google.com/mail/u/<gmailAccount>/`). Agents never start or restart the browser: a restart
+  can log the sites out.
 
 ## Find the right profile
 
 - Playwriter can show the flats profile as "(not signed in)" (`email: null`). Then the key in `browserId` is the
   way to find it.
-- The key can change after a PC restart or an extension reconnect, and it can switch back later. Always read
+- The key can change after a computer restart or an extension reconnect, and it can switch back later. Always read
   `playwriter browser list` and use the key shown there, not an old one.
 - To find the flats profile among unknown keys, read-only: start a session on each key and list the URLs of
   `context.pages()`. The flats profile has the user's site and Gmail tabs. A "(not signed in)" key with 0
@@ -27,8 +29,8 @@ with the Playwriter extension, named in the personal `config.json`.
 
 ## Connection errors and what they mean
 
-- **"The Playwriter extension in Edge is not connected"**: no extension is linked to the relay (the local server
-  between the CLI and Edge). Only the user can fix it: click the Playwriter icon in a tab of the flats profile.
+- **"The Playwriter extension is not connected"**: no extension is linked to the relay (the local server
+  between the CLI and the browser). Only the user can fix it: click the Playwriter icon in a tab of the flats profile.
 - **`selectBrowser returned no connected browser`**: the saved profile is not linked (only another profile is).
   Compare `browser list` with `browserId`. A new key there: update `browserId` and restart. No key: ask the user.
 - **`Target.createTarget: No current window`**: the profile is linked but has no open window. The user must open a
@@ -41,19 +43,20 @@ with the Playwriter extension, named in the personal `config.json`.
   The next radar run opens its own tabs again.
 - **A crash loop:** when the extension comes back under a NEW key on each call, with 0 pages, every `newPage()`
   makes it drop again. Stop using the browser (no retry loop). The scan agent stops the browser workers (lanes) and
-  runs them again once `browser list` shows one key for 2 minutes. Do not restart the relay or Edge.
+  runs them again once `browser list` shows one key for 2 minutes. Do not restart the relay or the browser.
 - `session list` keeps old sessions after the extension dropped, so a session in the list does not prove the
   extension is linked. Check `browser list`.
 - Too many old sessions slow everything down (connects time out for many minutes, `newPage()` gives "Extension
   request timeout"). Before it starts the lanes, the scan agent deletes the sessions of earlier scans: `session
   list`, then `session delete` for each session whose CWD is an older run folder. Keep other projects' sessions.
 - After a radar restart the app starts its own relay when none runs. The extension needs about 30 s to link to a
-  new relay, so the first run can fail on all browser sources. The next run is fine. The same happens at logon.
+  new relay, so the first run can fail on all browser sources. The next run is fine. The same happens at login.
 - The relay log is `~/.playwriter/relay-server.log`, with no times. Its connection ids (`Extension connected
-  (<id>_...)`) are base36 times: `new Date(parseInt("<id>", 36))`. Code 1006 (link lost) and 1001 (Edge
+  (<id>_...)`) are base36 times: `new Date(parseInt("<id>", 36))`. Code 1006 (link lost) and 1001 (the browser
   closed the link) show the extension dropping.
-- When the PC runs at 100% CPU (another program), every read gets slow and some hit the 2-minute limit. Find the
-  program with `Get-Process | Sort-Object CPU -Descending` and leave it alone.
+- When the computer runs at 100% CPU (another program), every read gets slow and some hit the 2-minute limit. Find
+  the program (macOS: `top -o cpu -l 1 | head -20`; Windows PowerShell: `Get-Process | Sort-Object CPU -Descending`)
+  and leave it alone.
 - "Playwriter X is outdated (extension requires Y)" is a warning only. Sessions, reads and navigation still work.
   Do not restart the shared relay for it.
 
@@ -61,29 +64,29 @@ with the Playwriter extension, named in the personal `config.json`.
 
 - Each browser read has a 2-minute limit (`with_time_limit`), so a stuck relay or tab cannot hold up every later
   run.
-- `read_in_browser` (`src/browser.ts`) opens its own new tab in the Edge tab group "flats", waits for the result
+- `read_in_browser` (`src/browser.ts`) opens its own new tab in the browser tab group "flats", waits for the result
   cards, reads the page and closes the tab. It never uses a tab the user opened.
 - "No result cards on <host> after 20 s" means no card showed: the page may ask for a login, or the card markup
   changed. A single failure that passes on the next run needs no fix. Before you ask the user to do something, open
   the page in your own tab and look.
 - The app never solves a robot check and never hides that it is a bot.
-- A logon or an Edge restart can end the sites' logins. Only the user signs in again.
+- A login or a browser restart can end the sites' logins. Only the user signs in again.
 
 ## Using the Playwriter CLI yourself
 
 ### How to run it
 
-- Run the repo's installed CLI from the repo folder, in Git Bash:
-  `vp env exec node node_modules/playwriter/bin.js -s <n> --timeout 5000 -e '...'`. Workers use
+- Run the repo's installed CLI from the repo folder, in bash or zsh (Git Bash on Windows):
+  `node node_modules/playwriter/bin.js -s <n> --timeout 5000 -e '...'`. Workers use
   `bash <repo>/src/lane/lane.sh pw ...` (`SKILL.md`, "Rules for every worker"): it sends code through a file, brings
   the tab to the front first, and returns long values through a file.
-- If you use `vp env exec pnpx playwriter`, pin the version in `package.json` (`pnpx playwriter@<version>`). A bare
+- If you use `pnpx playwriter`, pin the version in `package.json` (`pnpx playwriter@<version>`). A bare
   `pnpx playwriter` fetches the newest version; when it differs from the running relay, it prints "CDP relay server
   version mismatch ... restarting" and restarts the shared relay, which drops every session. For the same reason do
   not run `pnpx playwriter skill`: read this file instead. Never `npx` or `bunx`.
-- Use Git Bash, not Windows PowerShell 5.1: PowerShell strips the double quotes inside a `-e '...'` argument. If the
-  shell cannot find `vp`, start Git Bash from PowerShell with `& 'C:/Program Files/Git/bin/bash.exe' -lc '...'` and
-  check that `uname -s` says `MINGW` or `MSYS`.
+- On Windows, use Git Bash, not Windows PowerShell 5.1: PowerShell strips the double quotes inside a `-e '...'`
+  argument. If the shell cannot find `node`, start Git Bash from PowerShell with
+  `& 'C:/Program Files/Git/bin/bash.exe' -lc '...'` and check that `uname -s` says `MINGW` or `MSYS`.
 - `session list` shows the profile, the tab group and the CWD of each session.
 
 ### Passing code
@@ -92,10 +95,11 @@ with the Playwriter extension, named in the personal `config.json`.
   `-f <absolute path>` or `-e "$(cat file.js)"`. `eval(readFileSync(...))` inside `-e` does not work (the code runs
   detached).
 - A `-e` string must be one line on Windows (a multi-line one fails with `ERR_PNPM_CLI_DLX_SPAWN`).
-- Git Bash turns a `/word/` regex in an argument into a Windows path. Use `.includes("word")` in inline code.
+- On Windows, Git Bash turns a `/word/` regex in an argument into a Windows path. Use `.includes("word")` in inline
+  code.
 - A regex with backslashes in a heredoc or `node -e` loses its backslashes. A one-line `-e` with escaped inner
   quotes can be refused by Claude Code's shell safety check. Use a file for both.
-- Write Windows paths with forward slashes in page code (`C:/Users/...`): `\U` and `\r` become escapes.
+- On Windows, write paths with forward slashes in page code (`C:/Users/...`): `\U` and `\r` become escapes.
 - `page.evaluate` takes ONE argument: pass an object for several values.
 - `document` outside `page.evaluate` throws, but a click before it has already happened. Read the page state before
   you retry a send, or a message goes out twice.
@@ -104,13 +108,14 @@ with the Playwriter extension, named in the personal `config.json`.
 - The CLI cuts console output at about 5,000 characters. Return long values through a file.
 - Filter CLI noise by exact phrases only (`is outdated (extension`, `Tip: Need stealth`): a broad filter on
   "outdated" or "Tip:" also deletes page text.
-- A node script that runs `lane.sh` with `spawnSync` gets empty output. Loop in Git Bash with `< /dev/null` instead.
+- A node script that runs `lane.sh` with `spawnSync` gets empty output. Loop in bash with `< /dev/null` instead.
   Never run `bash $L` with an empty `$L`: it waits for input and hangs.
 
 ### Timeouts and waiting
 
 - Pass `--timeout 5000` or less on every `-e` call. Metadata commands (`browser list`, `session list`) reject that
-  flag; bound them with `timeout 5s ...` in Git Bash.
+  flag; bound them with `timeout 5s ...` (Git Bash, Linux; macOS has no `timeout`: use your tool's own time
+  limit).
 - Known slow steps get a higher limit, said in one line: `context.newPage()` (9 to 40 s), `bringToFront()` with
   many workers (15 to 60 s), a slow site form (20 s), ticking many Gmail rows (60 to 90 s). Workers pass it as `lane.sh pw run <file> --timeout 20000`.
 - Start a navigation without awaiting it (`page.goto(url).catch(() => {})`), end the call, then read in the next
@@ -136,7 +141,7 @@ with the Playwriter extension, named in the personal `config.json`.
   writes relative files into the repo: move them out at once and check `git status`.
 - To check the dashboard without touching the user's tabs, use `session new --browser headless`. There
   `page.evaluate(...)` answers when `waitForSelector` times out on a page that still loads photos.
-- T3 Code's browser preview can be off for a scan thread while Edge and Playwriter work. Do not retry it; use the CLI.
+- T3 Code's browser preview can be off for a scan thread while the browser and Playwriter work. Do not retry it; use the CLI.
 - Page text can contain the account email: never copy it into the repo.
 
 ### Tabs
@@ -162,7 +167,7 @@ with the Playwriter extension, named in the personal `config.json`.
 
 ### Many workers at once
 
-All workers share one Edge window. Then `bringToFront()` takes 1 to 60 s, `newPage()` times out but still makes the
+All workers share one browser window. Then `bringToFront()` takes 1 to 60 s, `newPage()` times out but still makes the
 tab, and many calls hit 5 s. Use `lane.sh pw` (it brings the tab to the front in its own call, up to 3 tries) and
 40 to 60 s limits for `bringToFront`, `newPage` and slow pages. If a connect times out, retry in a loop (about 40 s
 per try, 20 s pause). A long feed that loads as you scroll is faster with ONE in-page `evaluate` that scrolls, waits
@@ -170,7 +175,7 @@ and collects, run in the background with a long timeout and read from its output
 
 ## Inboxes
 
-Times in Gmail and the site inboxes show the PC's time zone. Compare with the message log
+Times in Gmail and the site inboxes show the computer's time zone. Compare with the message log
 by text, not only by time, before you convert.
 
 ### Gmail

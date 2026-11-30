@@ -1,10 +1,13 @@
 // Starts, stops or shows the radar in the background, so it keeps running after you close the terminal or the chat.
-// In demo mode (demoSite.enabled in config.json) it starts and stops the demo site too.
-// Logs: <personal>/logs/radar.log and demo-site.log. Process ids: <personal>/logs/radar.pid and demo-site.pid.
-// Run: vp env exec pnpm run radar:start | radar:stop | radar:status
+// In demo mode (demoSite.enabled in config.json) it starts and stops the demo site too. Stop also stops a running
+// instant sender.
+// Logs: <personal>/logs/radar.log and demo-site.log. Process ids: <personal>/logs/radar.pid and demo-site.pid, and
+// sender.pid while the instant sender runs (src/sender.ts).
+// Run: pnpm run radar:start | radar:stop | radar:status
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { SENDER_PROMPT } from "./sender.ts";
 import { PERSONAL_DIR, REPO_DIR, settings } from "./settings.ts";
 
 type App = { name: string; script: string; port: number; on: boolean };
@@ -22,11 +25,12 @@ function command_line(pid: number) {
 	const result =
 		process.platform === "win32"
 			? spawnSync("powershell.exe", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: "utf8" })
-			: spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+			: // -ww: the whole line, never cut to the terminal width.
+				spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
 	return (result.stdout ?? "").trim();
 }
 
-// The id in the pid file, when that process still runs this app's script. Windows reuses process ids, so check.
+// The id in the pid file, when that process still runs this app's script. Process ids are reused, so check.
 function running_pid(app: App) {
 	if (!fs.existsSync(pid_file(app))) return null;
 	const pid = Number(fs.readFileSync(pid_file(app), "utf8"));
@@ -41,30 +45,54 @@ const answers = (port: number) =>
 	);
 
 // The instant sender must use the same Claude Code and Codex accounts as the shell that runs radar:start (T3 Code can
-// set its own account folder). A process that Windows starts gets the user's plain environment, so pass these on.
+// set its own account folder). A logon task (Windows) or a LaunchAgent (macOS) has no such shell. So radar:start saves
+// these values in the file and uses the saved ones when the shell has none. Delete the file to forget them.
 const ACCOUNT_VARS = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+export function account_env(file: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+	const saved = (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {}) as Record<string, string>;
+	const values = { ...saved };
+	for (const name of ACCOUNT_VARS) if (env[name]) values[name] = env[name];
+	if (JSON.stringify(values) !== JSON.stringify(saved)) fs.writeFileSync(file, JSON.stringify(values, null, "\t"));
+	return values;
+}
 
-// Starts the app with its output in its log, and writes its process id. env: "NAME=value" items to add.
-function launch(app: App, env: string[] = []) {
+// Two starts at the same time would both launch the app, and the pid file could get the id of the one that died.
+// Returns false while another start holds the lock. A lock older than 15 minutes is left by a start that crashed.
+export function take_lock(file: string, maxAgeMs = 15 * 60_000): boolean {
+	try {
+		fs.writeFileSync(file, String(process.pid), { flag: "wx" });
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		const lockedAt = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+		if (Date.now() - lockedAt < maxAgeMs) return false;
+		fs.rmSync(file, { force: true });
+		return take_lock(file, maxAgeMs);
+	}
+}
+
+// Starts the app with its output in its log, and writes its process id. It runs in its own session (detached), so it
+// keeps running when the terminal or the chat closes.
+function launch(app: App, env: Record<string, string>) {
 	const log = fs.openSync(log_file(app), "a");
-	const extra = Object.fromEntries(env.map((item) => [item.slice(0, item.indexOf("=")), item.slice(item.indexOf("=") + 1)]));
 	const child = spawn(process.execPath, [app.script], {
 		cwd: REPO_DIR,
 		detached: true,
 		stdio: ["ignore", log, log],
 		windowsHide: true,
-		env: { ...process.env, ...extra },
+		env: { ...process.env, ...env },
 	});
 	fs.writeFileSync(pid_file(app), String(child.pid));
 	child.unref();
 }
 
 // On Windows, a process started from an agent's shell can be closed together with that shell (job objects). Windows
-// itself (WMI) starts this launcher, so the app keeps running after the chat ends. No window shows.
-function launch_outside(app: App) {
+// itself (WMI) starts this launcher, so the app keeps running after the chat ends. No window shows. A process that
+// Windows starts gets the user's plain environment, so the account values go along as arguments.
+function launch_outside(app: App, env: Record<string, string>) {
 	const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
-	const env = ACCOUNT_VARS.filter((name) => process.env[name]).map((name) => ` "${name}=${process.env[name]}"`);
-	const command = `"${process.execPath}" "${path.join(REPO_DIR, "src", "radar.ts")}" launch ${app.name}${env.join("")}`;
+	const values = Object.entries(env).map(([name, value]) => ` "${name}=${value}"`);
+	const command = `"${process.execPath}" "${path.join(REPO_DIR, "src", "radar.ts")}" launch ${app.name}${values.join("")}`;
 	const script = [
 		"$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }",
 		`$result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${quote(command)}; CurrentDirectory = ${quote(REPO_DIR)}; ProcessStartupInformation = $startup }`,
@@ -76,34 +104,71 @@ function launch_outside(app: App) {
 	if (result.status !== 0) throw new Error(`Windows could not start ${app.name} (code ${result.status}). ${result.stderr ?? ""}`);
 }
 
+// Stops a process and the programs it started: its process group on macOS and Linux (the sender gets its own,
+// src/sender.ts), its process tree on Windows.
+function stop_tree(pid: number) {
+	if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
+	else {
+		try {
+			process.kill(-pid, "SIGTERM");
+		} catch {}
+	}
+}
+
+// The instant sender is a child of the radar, but it keeps running when the radar stops, and its send lock would
+// block the next senders for hours. Stops it and deletes its lock. Returns its id, or null when none ran.
+export function stop_sender(pidFile: string, lockFile: string) {
+	if (!fs.existsSync(pidFile)) return null;
+	const pid = Number(fs.readFileSync(pidFile, "utf8"));
+	// Process ids are reused: stop it only while it still runs the sender's prompt.
+	const running = pid > 0 && command_line(pid).includes(SENDER_PROMPT);
+	if (running) stop_tree(pid);
+	fs.rmSync(pidFile, { force: true });
+	try {
+		if (fs.readFileSync(lockFile, "utf8").includes("instant sender")) fs.rmSync(lockFile);
+	} catch {}
+	return running ? pid : null;
+}
+
 async function start() {
 	fs.mkdirSync(LOGS, { recursive: true });
-	for (const app of APPS.filter((item) => item.on)) {
-		const running = running_pid(app);
-		if (running) {
-			console.log(`${app.name}: already running (PID ${running}), http://127.0.0.1:${app.port}/`);
-			continue;
+	const lock = path.join(LOGS, "radar-start.lock");
+	if (!take_lock(lock)) {
+		console.log(`Another radar:start is running. Wait a minute, then run: pnpm run radar:status (or delete ${lock} if no start runs).`);
+		process.exitCode = 1;
+		return;
+	}
+	try {
+		const env = account_env(path.join(LOGS, "radar-env.json"));
+		for (const app of APPS.filter((item) => item.on)) {
+			const running = running_pid(app);
+			if (running) {
+				console.log(`${app.name}: already running (PID ${running}), http://127.0.0.1:${app.port}/`);
+				continue;
+			}
+			if (await answers(app.port)) {
+				console.log(`${app.name}: port ${app.port} is in use by another program. Stop that program, or set another port in config.json.`);
+				process.exitCode = 1;
+				continue;
+			}
+			fs.rmSync(pid_file(app), { force: true });
+			if (process.platform === "win32") launch_outside(app, env);
+			else launch(app, env);
+			// A start takes a few seconds; on a busy PC much longer.
+			let up = false;
+			for (let i = 0; i < 60 && !up; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 1_000));
+				up = await answers(app.port);
+			}
+			const pid = running_pid(app);
+			if (up) console.log(`${app.name}: running (PID ${pid}), http://127.0.0.1:${app.port}/`);
+			else {
+				console.log(`${app.name}: no answer on port ${app.port} after 60 s. Check "pnpm run radar:status" in a minute, and read ${log_file(app)}.`);
+				process.exitCode = 1;
+			}
 		}
-		if (await answers(app.port)) {
-			console.log(`${app.name}: port ${app.port} is in use by another program. Stop that program, or set another port in config.json.`);
-			process.exitCode = 1;
-			continue;
-		}
-		fs.rmSync(pid_file(app), { force: true });
-		if (process.platform === "win32") launch_outside(app);
-		else launch(app);
-		// A start takes a few seconds; on a busy PC much longer.
-		let up = false;
-		for (let i = 0; i < 60 && !up; i++) {
-			await new Promise((resolve) => setTimeout(resolve, 1_000));
-			up = await answers(app.port);
-		}
-		const pid = running_pid(app);
-		if (up) console.log(`${app.name}: running (PID ${pid}), http://127.0.0.1:${app.port}/`);
-		else {
-			console.log(`${app.name}: no answer on port ${app.port} after 60 s. Check "pnpm run radar:status" in a minute, and read ${log_file(app)}.`);
-			process.exitCode = 1;
-		}
+	} finally {
+		fs.rmSync(lock, { force: true });
 	}
 }
 
@@ -119,6 +184,9 @@ function stop() {
 		fs.rmSync(pid_file(app), { force: true });
 		console.log(`${app.name}: stopped (PID ${pid})`);
 	}
+	// After the radar, so it cannot start a new sender.
+	const sender = stop_sender(path.join(LOGS, "sender.pid"), path.join(LOGS, "send-lock.txt"));
+	if (sender) console.log(`instant sender: stopped (PID ${sender})`);
 }
 
 async function status() {
@@ -131,11 +199,19 @@ async function status() {
 		else if (up) console.log(`${app.name}: something answers on ${where}, but not a process from radar:start.`);
 		else console.log(`${app.name}: not running. Start it with: pnpm run radar:start`);
 	}
+	const senderPid = path.join(LOGS, "sender.pid");
+	const sender = fs.existsSync(senderPid) ? Number(fs.readFileSync(senderPid, "utf8")) : 0;
+	if (sender > 0 && command_line(sender).includes(SENDER_PROMPT)) console.log(`instant sender: running (PID ${sender}), log: ${path.join(LOGS, "sender.log")}`);
 }
 
-const [command, name, ...env] = process.argv.slice(2);
-if (command === "start") await start();
-else if (command === "stop") stop();
-else if (command === "status") await status();
-else if (command === "launch") launch(APPS.find((app) => app.name === name)!, env);
-else console.log("Use: radar.ts start | stop | status");
+if (import.meta.main) {
+	const [command, name, ...env] = process.argv.slice(2);
+	if (command === "start") await start();
+	else if (command === "stop") stop();
+	else if (command === "status") await status();
+	else if (command === "launch") {
+		// From launch_outside: "NAME=value" items to add to the environment.
+		const values = Object.fromEntries(env.map((item) => [item.slice(0, item.indexOf("=")), item.slice(item.indexOf("=") + 1)]));
+		launch(APPS.find((app) => app.name === name)!, values);
+	} else console.log("Use: radar.ts start | stop | status");
+}

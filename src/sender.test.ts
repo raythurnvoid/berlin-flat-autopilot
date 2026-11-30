@@ -41,14 +41,14 @@ const base: ScrapedListing = {
 const flat = (sourceId: string, extra: Partial<ScrapedListing> = {}) =>
 	enrich_listing({ ...base, sourceId, ...extra }, undefined, "x");
 
-let child: EventEmitter & { kill: () => void };
+let child: EventEmitter & { kill: () => void; pid: number };
 beforeEach(() => {
 	settings.instantSender.enabled = true;
 	settings.instantSender.provider = "claude";
 	settings.instantSender.model = "claude-sonnet-5-5";
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(new Date(2030, 0, 15, 19, 0));
-	child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+	child = Object.assign(new EventEmitter(), { kill: vi.fn(), pid: 4242 });
 	vi.mocked(spawn).mockReset().mockReturnValue(child as never);
 	vi.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -177,11 +177,21 @@ describe("start_sender", () => {
 		child.emit("exit", 0);
 		expect(fs.existsSync(lock)).toBe(false);
 
-		child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+		child = Object.assign(new EventEmitter(), { kill: vi.fn(), pid: 4243 });
 		vi.mocked(spawn).mockReturnValue(child as never);
 		start_sender([flat("2")], dir, "C:/repo");
 		fs.writeFileSync(lock, "2030-01-22T17:35Z scan workers");
 		child.emit("exit", 0);
 		expect(fs.existsSync(lock)).toBe(true);
+	});
+
+	it("saves the sender's process id while it runs, for radar:stop", () => {
+		const pidFile = path.join(dir, "logs", "sender.pid");
+		start_sender([flat("1")], dir, "C:/repo");
+		expect(fs.readFileSync(pidFile, "utf8")).toBe("4242");
+		// Its own process group on macOS and Linux, so radar:stop can stop the programs it started too.
+		expect(vi.mocked(spawn).mock.calls[0]![2]).toMatchObject({ detached: process.platform !== "win32" });
+		child.emit("exit", 0);
+		expect(fs.existsSync(pidFile)).toBe(false);
 	});
 });

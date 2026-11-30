@@ -1,6 +1,6 @@
 // A fake rental site on this PC for demo mode: anyone can try the whole flow (radar, instant sender, scans) without
 // real sites or accounts. All ads and people are made up.
-// Run: vp env exec pnpm run demo-site (in demo mode, radar:start starts it too). Port: demoSite.port in config.json.
+// Run: pnpm run demo-site (in demo mode, radar:start starts it too). Port: demoSite.port in config.json.
 //   GET  /berlin/flats?sort=newest   the search page; the built-in example source reads it (src/sources/example-site.ts)
 //   GET  /offers/<id>                an ad page with a contact form
 //   POST /offers/<id>/contact        send a first message (form fields: name, email, message)
@@ -12,10 +12,6 @@ import http from "node:http";
 import path from "node:path";
 import { PERSONAL_DIR, settings, type Settings } from "./settings.ts";
 
-const DATA_DIR = path.join(PERSONAL_DIR, "demo-site");
-const MESSAGES_FILE = path.join(DATA_DIR, "messages.json");
-// The time the site first started. Kept across restarts, so ad ids and post times stay the same.
-const STATE_FILE = path.join(DATA_DIR, "state.json");
 // Ten ads are online at the start, then a new one every few minutes, so the radar keeps finding new ads.
 const FIRST_ADS = 10;
 export const NEW_AD_MS = 5 * 60_000;
@@ -238,8 +234,12 @@ function chat_page(ad: DemoAd, chat: DemoMessage[]) {
 	);
 }
 
-function start_site() {
-	fs.mkdirSync(DATA_DIR, { recursive: true });
+// Starts the site. dataDir holds messages.json and state.json (the time the site first started, kept across restarts
+// so ad ids and post times stay the same).
+export function start_site(port = settings.demoSite.port, dataDir = path.join(PERSONAL_DIR, "demo-site")) {
+	const MESSAGES_FILE = path.join(dataDir, "messages.json");
+	const STATE_FILE = path.join(dataDir, "state.json");
+	fs.mkdirSync(dataDir, { recursive: true });
 	if (!fs.existsSync(STATE_FILE)) fs.writeFileSync(STATE_FILE, JSON.stringify({ startedAt: Date.now() }));
 	const { startedAt } = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) as { startedAt: number };
 	const read = (): DemoMessage[] => (fs.existsSync(MESSAGES_FILE) ? JSON.parse(fs.readFileSync(MESSAGES_FILE, "utf8")) : []);
@@ -252,7 +252,7 @@ function start_site() {
 		if (replies.length) save([...messages, ...replies]);
 		return [...messages, ...replies];
 	};
-	setInterval(deliver, 15_000);
+	const timer = setInterval(deliver, 15_000);
 
 	const server = http.createServer(async (request, response) => {
 		const send = (code: number, html: string) => {
@@ -272,7 +272,9 @@ function start_site() {
 		if (!match || !ad) return send(404, page("Not found", "<p>This page does not exist.</p>"));
 		const chat = messages.filter((message) => message.adId === ad.id);
 		if (request.method === "GET" && !match[3]) return send(200, match[1] === "offers" ? ad_page(ad) : chat_page(ad, chat));
-		if (request.method !== "POST" || !match[3]) return send(404, page("Not found", "<p>This page does not exist.</p>"));
+		// Only POST /offers/<id>/contact and POST /inbox/<id>/reply.
+		const action = match[1] === "offers" ? "contact" : "reply";
+		if (request.method !== "POST" || match[3] !== action) return send(404, page("Not found", "<p>This page does not exist.</p>"));
 		let body = "";
 		for await (const chunk of request) body += chunk;
 		const form = new URLSearchParams(body);
@@ -280,15 +282,18 @@ function start_site() {
 		if (!text) return send(400, page("Not sent", "<p>The message is empty.</p>"));
 		// An answer goes only into a chat that exists.
 		if (match[3] === "reply" && chat.length === 0) return send(404, page("Not found", "<p>No chat for this ad yet.</p>"));
+		// Read the file again: a landlord answer can come in while the body loads, and must not be lost.
 		save([
-			...messages,
+			...read(),
 			{ adId: ad.id, from: "you", name: form.get("name") ?? "", email: form.get("email") ?? "", text, at: new Date().toISOString() },
 		]);
 		return send(200, page("Sent", `<p class="sent-ok">Your message was sent.</p><p><a href="/inbox/${ad.id}">Open the chat</a></p>`));
 	});
-	server.listen(settings.demoSite.port, "127.0.0.1", () => {
-		console.log(`Demo site: http://127.0.0.1:${settings.demoSite.port}/ (messages in ${MESSAGES_FILE})`);
+	server.on("close", () => clearInterval(timer));
+	server.listen(port, "127.0.0.1", () => {
+		console.log(`Demo site: http://127.0.0.1:${port}/ (messages in ${MESSAGES_FILE})`);
 	});
+	return server;
 }
 
 if (import.meta.main) start_site();

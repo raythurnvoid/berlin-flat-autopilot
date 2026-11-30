@@ -92,7 +92,8 @@ Add one general line for each new pattern or a question that worked. No names, i
   and stop.
 - **A "shared document" link.** A contact moves to a chat app and sends an Adobe or other "shared document" link
   with a code. Never open such a link in the user's browser: a logged-in viewer can show up to the sender. Check it
-  in an empty headless Edge with a new temporary `--user-data-dir` and `--screenshot`, with no clicks and no forms.
+  in an empty headless Chrome or Edge with a new temporary `--user-data-dir` and `--screenshot`, with no clicks and
+  no forms.
   A real PDF form (for example a Mieter-Selbstauskunft, the tenant info form) is fine to read. A login page or a
   "view document" button to another site is phishing: hide the flat and add a skip line. Either way, send no
   documents before a live video call, unless the documents rules in `SKILL.md` allow it.

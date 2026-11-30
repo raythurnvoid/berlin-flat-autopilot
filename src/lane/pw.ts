@@ -1,4 +1,4 @@
-// One Playwriter wrapper for all scan lanes. Run it in Git Bash from your lane folder: the session is made there,
+// One Playwriter wrapper for all scan lanes. Run it in bash (Git Bash on Windows) from your lane folder: the session is made there,
 // so its id (.pw-session) and the files your page code writes stay in that folder. L=<main checkout>/src/lane/lane.sh
 //   bash $L pw new <lane>          own session, tab group scan-<lane>
 //   bash $L pw tab <url>           open your own tab (state.tab) or reuse it, start the page load
@@ -7,7 +7,7 @@
 //   bash $L pw eval '<code>' [--timeout ms] [--no-front]
 //   bash $L pw end                 close your tab and delete your session
 // "run" and "eval" first bring state.tab to the front in a call of its own (up to 3 tries), because all lanes
-// share one Edge window and reads in a background tab hang (browser.md).
+// share one browser window and reads in a background tab hang (browser.md).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

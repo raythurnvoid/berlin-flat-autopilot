@@ -54,10 +54,10 @@ describe("read_in_browser", () => {
 		return { page, userTab, close };
 	}
 
-	it("tells the user to click the extension in Edge, not to install it in Chrome", async () => {
+	it("tells the user to click the extension, not to install it", async () => {
 		vi.mocked(connectViaExtension).mockRejectedValue(new Error("The Playwriter Chrome extension is not connected.\nTell the user to: ..."));
 		const read = read_in_browser({ browserEmail: "flats@example.com" }, "https://example.com/search?q=1", ".card", async () => 1);
-		await expect(read).rejects.toThrow("The Playwriter extension in Edge is not connected.");
+		await expect(read).rejects.toThrow("The Playwriter extension is not connected.");
 	});
 
 	it("reads the search in its own tab, then closes only that tab", async () => {

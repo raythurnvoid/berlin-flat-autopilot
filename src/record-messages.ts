@@ -1,5 +1,5 @@
 // Adds messages to data/messages.json safely while other agents write too.
-// Run: vp env exec pnpm run record-messages <file with a JSON array of messages>
+// Run: pnpm run record-messages <file with a JSON array of messages>
 import fs from "node:fs";
 import path from "node:path";
 import { record_messages } from "./messages.ts";

@@ -11,6 +11,9 @@ const TIME_LIMIT_MS = 45 * 60_000;
 const LOCK_MAX_AGE_MS = 3 * 60 * 60_000;
 const MAX_FLATS_PER_RUN = 8;
 
+// The start of the sender's prompt. radar:stop finds the sender's process by it (src/radar.ts).
+export const SENDER_PROMPT = "You are the instant sender of the Berlin flat autopilot.";
+
 let sender: ChildProcess | null = null;
 
 // Ideal flats that no sender has seen yet. Offers the scan agent added itself count too: the message asks for the
@@ -25,7 +28,8 @@ export function new_ideal_flats(listings: Listing[]) {
 }
 
 // The command that runs the sender with the agent CLI the user chose. Nobody watches the run, so it has all
-// permissions and asks nothing. Both are native programs (.exe on Windows), so spawn finds them with no shell.
+// permissions and asks nothing. Spawn runs it with no shell: on Windows it must be a native .exe (a codex.cmd from
+// npm does not start; README, "You need").
 function sender_command(provider: "claude" | "codex", model: string, prompt: string): [string, string[]] {
 	if (provider === "codex") {
 		// The config value is read as TOML; a plain word that is not TOML is used as text.
@@ -65,20 +69,25 @@ export function start_sender(listings: Listing[], personalDir: string, repoDir: 
 	const now = new Date().toISOString();
 	for (const flat of flats) flat.sendStartedAt = now;
 	const ids = flats.map((flat) => flat.id).join(", ");
-	const prompt =
-		'You are the instant sender of the Berlin flat autopilot. Load the flat-radar skill (.agents/skills/flat-radar/SKILL.md) and follow its "Instant send" section for these new ideal flats: ' +
-		ids;
+	const prompt = `${SENDER_PROMPT} Read .agents/skills/flat-radar/SKILL.md and follow its "Instant send" section for these new ideal flats: ${ids}`;
 	const log = fs.openSync(path.join(personalDir, "logs", "sender.log"), "a");
 	fs.writeSync(log, `\n${now} start: ${ids}\n`);
 	const [command, args] = sender_command(provider, model, prompt);
-	const child = spawn(command, args, { cwd: repoDir, stdio: ["ignore", log, log], windowsHide: true });
+	// On macOS and Linux the sender gets its own process group, so radar:stop can stop it with all the programs it
+	// started (src/radar.ts). On Windows radar:stop stops its process tree.
+	const detached = process.platform !== "win32";
+	const child = spawn(command, args, { cwd: repoDir, stdio: ["ignore", log, log], windowsHide: true, detached });
 	sender = child;
 	fs.closeSync(log);
+	// The radar does not stop its children when it stops, so radar:stop reads this file.
+	const pidFile = path.join(personalDir, "logs", "sender.pid");
+	if (child.pid) fs.writeFileSync(pidFile, String(child.pid));
 	const timer = setTimeout(() => child.kill(), TIME_LIMIT_MS);
 	const done = (result: string) => {
 		clearTimeout(timer);
 		sender = null;
-			// A sender that forgets to delete its own lock blocks the next senders for 3 hours.
+		fs.rmSync(pidFile, { force: true });
+		// A sender that forgets to delete its own lock blocks the next senders for 3 hours.
 		try {
 			if (fs.readFileSync(lock, "utf8").includes("instant sender")) fs.rmSync(lock);
 		} catch {}

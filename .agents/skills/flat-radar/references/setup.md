@@ -22,8 +22,13 @@ Never ask for a password.
 
 - If the chat's folder is already a clone (its `package.json` has `"name": "berlin-flat-autopilot"`), use it.
 - Otherwise ask where to put it (default: the user's home folder, for example `C:\Users\<name>\berlin-flat-autopilot`)
-  and clone it: `t3_project_clone` (T3 tool), or `git clone https://github.com/raythurnvoid/berlin-flat-autopilot.git <path>`.
+  and clone it. Check each folder you suggest first: never suggest one that already exists, and never clone into or
+  over an existing folder. Clone with `t3_project_clone` (T3 tool), or `git clone https://github.com/raythurnvoid/berlin-flat-autopilot.git <path>`.
   If the user gave another repo link (their own copy), use that.
+- **Never push to the public repo.** When the clone's `origin` is
+  `https://github.com/raythurnvoid/berlin-flat-autopilot` (with or without `.git`), rename it:
+  `git remote rename origin upstream`. Then the copy has no `origin`, and agents only commit locally. A user's own
+  copy (a fork or a private repo) keeps its `origin`, and agents push there.
 
 ## 2. Check the PC
 
@@ -41,9 +46,11 @@ for now) or FAIL (with the fix). It changes nothing.
 1. **T3 project.** Look for a project whose folder is `<repo>` (`t3_project_list`). If there is none, make one with
    `t3_project_create` (`title` "Berlin flat autopilot", `workspaceRoot` `<repo>`). You may add play buttons with
    `scripts`, for example `{ id: "radar-start", name: "Start radar", command: "<pnpm> run radar:start", icon: "play",
-   runOnWorktreeCreate: false }`, and the same for `radar:stop` and `doctor`. Keep its id: the scans run there. Tell the
-   user to use local threads in this project, not a new worktree per thread. No T3 tools in this chat: say so, skip
-   the T3 parts, and give the user the manual way at the end.
+   runOnWorktreeCreate: false }`, and the same for `radar:stop` and `doctor`. Keep its id: the scans run there.
+   Then set the project to local threads: `t3_project_update` with `defaultThreadEnvMode: "local"`. Without it, T3
+   may start each scheduled scan in a new git worktree, and a worktree has no personal folder next to it. Tell the
+   user to use local threads in this project too. No T3 tools in this chat: say so, skip the T3 parts, and give the
+   user the manual way at the end.
 2. **Personal folder.** If `<personal>` does not exist, copy `<repo>/personal-template/` to `<personal>` (the whole
    folder). Never overwrite an existing personal folder: it holds the user's data.
 3. Run the doctor again. The config line must be OK now.

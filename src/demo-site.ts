@@ -144,15 +144,17 @@ export function due_replies(messages: DemoMessage[], ads: Map<string, DemoAd>, n
 		const day = new Date(Date.parse(first.at) + 2 * DAY_MS);
 		const date = `${String(day.getDate()).padStart(2, "0")}.${String(day.getMonth() + 1).padStart(2, "0")}.`;
 		const thing = ad.kind === "room" ? ["Das Zimmer", "The room"] : ["Die Wohnung", "The flat"];
+		// When our message offers another day ("03.12."), the landlord takes it.
+		const agreed = /\b(\d{1,2}\.\d{1,2}\.)/.exec(last.text)?.[1] ?? date;
 		const script = ad.english
 			? [
 					`Hi${name ? ` ${name}` : ""}! Thanks for your message. ${thing[1]} is still free, the warm rent is ${ad.rentWarm} €. Do you have time for a short video call on ${date} at 18:00?`,
-					`Great, see you on ${date} at 18:00! I will send you the link before.`,
+					`Great, see you on ${agreed} at 18:00! I will send you the link before.`,
 					"All right, thanks!",
 				]
 			: [
 					`Hallo${name ? ` ${name}` : ""}! Danke für deine Nachricht. ${thing[0]} ist noch frei, die Warmmiete ist ${ad.rentWarm} €. Hast du am ${date} um 18 Uhr Zeit für einen kurzen Videocall?`,
-					`Super, dann bis ${date} um 18 Uhr! Ich schicke dir vorher den Link.`,
+					`Super, dann bis ${agreed} um 18 Uhr! Ich schicke dir vorher den Link.`,
 					"Alles klar, danke!",
 				];
 		const answered = chat.filter((message) => message.from === "landlord").length;

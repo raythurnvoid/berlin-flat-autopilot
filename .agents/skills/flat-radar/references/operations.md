@@ -175,7 +175,7 @@ For a user on Windows with T3 Code. Run commands from the repo folder unless a l
   whole array as one item. `$Matches` changes after each successful `-match`: save a capture before the next match.
 - If `rg` is missing, use PowerShell `Select-String`.
 - **Commits:** the instructions improve themselves. Agents commit their learnings in the user's own copy of the
-  repo (a fork). Stage only the files you changed, by name. Push only when that copy has its own remote. Never
+  repo (a fork). Stage only the files you changed, by name. Push only to `origin`, never to the public repo (`AGENTS.md`). Never
   commit anything from the personal folder. If `.claude/skills` is a link to `.agents/skills`, stage skill files by
   the `.agents/...` path (`git add .claude/...` fails with "beyond a symbolic link").
 - After a `src/` change, restart the radar so it runs the new code.

@@ -114,8 +114,8 @@ pick one from their examples, say which, and ask once.
 3. **Check.** If code changed, run `vp env exec pnpm run typecheck` and `vp env exec pnpm run test`. Prove a fix by
    turning it off and seeing its test fail (`references/operations.md`).
 4. **Commit.** Commit learnings in the user's own copy of the repo (their fork). Stage only the files you changed,
-   by name, and never a file from `<personal>`. Write a short commit message. Push only when the user's copy has its
-   own remote. Restart the app if code under `src/` changed (`references/operations.md`).
+   by name, and never a file from `<personal>`. Write a short commit message. Push only to `origin`,
+   never to the public repo (`AGENTS.md`). Restart the app if code under `src/` changed (`references/operations.md`).
 5. **Unfinished work.** Write something to improve that you did not finish to `<personal>/logs/open-leads.md`: one
    item with its evidence (health numbers, log lines), the date and the status. Remove an item when it is done. Each
    scan reads this file in step 6, and the lead agent reads it when the user asks for news.
@@ -184,7 +184,7 @@ health check, read the log since the last journal line, review the ideal flats, 
 parallel workers, exactly as "Workers" says (on the model this task runs on).
 Time is never an issue: be thorough, write to every ideal flat, read every inbox. When the workers are back, merge
 their reports, look into anything new, fix small things with a test, write every learning into the instructions,
-commit only if something is new (push only if this copy has its own remote), append one line with the scan's
+commit only if something is new (push only to `origin`, never to the public repo), append one line with the scan's
 START time to the scan journal, send urgent news to the lead agent's thread <lead agent thread id>, and end with a
 short summary. Never solve a robot check. Close the tabs you opened (keep one only if it waits for the user), and
 never close tabs you did not open.
@@ -388,7 +388,9 @@ not only those of your own run. The steps:
      title "Flat call: <who> – <street>, <warm rent>" (add "(not confirmed)" until they say OK), and a description
      with the site, the flat facts, the questions to ask and the radar link. Search the calendar for the listing id
      first, so a call never gets two events. Add no guests, so nobody gets an email. A moved call: update the event.
-     Report each booked call first in your summary.
+     Report each booked call first in your summary. When several landlords offer the same hour, accept one (short
+     lets first) and offer other days to the rest; keep each `viewings.md` line at its real state. A landlord can
+     still confirm the old hour after our new offer: report that clash to the lead agent, never double-book.
    - **Saying no.** Never agree to a deposit amount or a payment in a chat: say "we can talk about the deposit after
      the call". A flat with no booked call that breaks a hard rule (start date, Anmeldung, WBS, scam) gets one short
      polite no. When we already showed interest (asked for a video, got photos), the no must fit the chat: thank them

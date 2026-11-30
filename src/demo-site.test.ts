@@ -46,4 +46,10 @@ describe("due_replies", () => {
 		const answer = { ...sent, text: "Gern!", at: new Date(START + 3 * REPLY_DELAY_MS).toISOString() };
 		expect(due_replies([sent, reply!, answer], ads, START + 4 * REPLY_DELAY_MS)[0]!.text).toMatch(/^Super, dann bis/);
 	});
+
+	it("takes the other day we offer", () => {
+		const [reply] = due_replies([sent], ads, START + REPLY_DELAY_MS);
+		const answer = { ...sent, text: "Passt es am 04.12. um 18 Uhr?", at: new Date(START + 3 * REPLY_DELAY_MS).toISOString() };
+		expect(due_replies([sent, reply!, answer], ads, START + 4 * REPLY_DELAY_MS)[0]!.text).toMatch(/^Super, dann bis 04\.12\. um 18 Uhr/);
+	});
 });

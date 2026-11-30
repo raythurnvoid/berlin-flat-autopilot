@@ -128,9 +128,10 @@ Get a new version with `git pull --no-rebase upstream main` in the repo folder (
 remote to `upstream`; in your own fork, pull from where you keep it). If you cloned by hand and `git remote -v` shows
 the public repo as `origin`, run `git remote rename origin upstream` once first, so nothing is ever pushed there.
 Your agents may have committed their own lessons in
-your copy: then git makes a merge, and may ask you to fix a conflict in a skill file. Ask your lead agent to do the
-update; it keeps both sides. Then run `pnpm install`, `pnpm run doctor`, `pnpm run radar:stop` and
-`pnpm run radar:start`. Your personal folder is not in the repo, so an update never changes it.
+your copy: then git makes a merge, and may ask you to fix a conflict in a skill file. The easy way: ask your lead
+agent to update. It pauses the scans, pulls (keeping both sides), runs `pnpm install` and the doctor, restarts the
+radar, gives the scan tasks the new scan prompt when it changed, and turns the scans on again. Your personal folder
+is not in the repo, so an update never changes it.
 
 ## Your personal folder
 

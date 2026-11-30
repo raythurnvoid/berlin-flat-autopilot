@@ -25,6 +25,24 @@ decide they are missing. When they are really missing, do every step without the
 - **The shell.** The user may be on macOS or Windows (check with `uname -s` or Node's `process.platform`). Run the
   commands in bash or zsh: on Windows, Git Bash. In Windows PowerShell, `curl` is not the real curl: use `curl.exe`.
 
+## 0. An earlier setup?
+
+Before anything else, look for an autopilot that is already set up on this computer: a T3 project whose folder
+holds a `package.json` with `"name": "berlin-flat-autopilot"` (`t3_project_list`), and a `lead.json` in its
+personal folder (`<that folder>-personal/lead.json`). Also check `~/berlin-flat-autopilot-personal/lead.json`.
+
+- **None found:** a first setup. Go on with step 1.
+- **One found:** ask the user: "You already have the autopilot in <repo>. Do you want to **change** it (new
+  answers, one more site, fix something), or set up a **second, separate** one?" Changing it is the usual answer:
+  two copies keep two message logs, and a landlord could get two messages.
+- **Change it:** use that repo and its personal folder; never make a new clone. Read `config.json`, `profile.md`,
+  `sites.md` and `lead.json`, and show the user a short list of what is saved. In step 4, ask only the rounds they
+  want to change. Step 6 restarts the radar, so it reads the changes. In step 8, change the tasks listed in
+  `lead.json` (`schedule_task` with their `scheduledTaskId`): never make a second "Flat scans" thread or a second
+  set of tasks. If this chat is not the old lead chat, do "A new lead chat" in `SKILL.md` at the end.
+- **A second one:** it needs its own folder, its own ports (`port` and `demoSite.port` in its `config.json`) and
+  its own T3 project. Tell the user that the two must never search the same sites.
+
 ## 1. Get the repo
 
 - If the chat's folder is already a clone (its `package.json` has `"name": "berlin-flat-autopilot"`), use it.
@@ -41,7 +59,9 @@ decide they are missing. When they are really missing, do every step without the
 
 ## 2. Check the computer
 
-Run in `<repo>`: `<pnpm> install`, then `<pnpm> run doctor`. The doctor prints one line per check: OK, WARN (fine
+First check that Node and pnpm exist (`node -v`, and `vp --version` or `pnpm -v`); if not, see the first bullet
+below. Then run in `<repo>`: `<pnpm> install`, then `<pnpm> run doctor`. The doctor prints one line per check:
+OK, WARN (fine
 for now) or FAIL (with the fix). It changes no file; its browser check may start the Playwriter relay (the small
 local server between the agents and the browser).
 
@@ -51,6 +71,10 @@ local server between the agents and the browser).
 - **Packages missing:** run `<pnpm> install`.
 - **Personal folder missing:** step 3 makes it. Run the doctor again after step 3.
 - The browser, the sender CLI and the dashboard come in later steps; their WARN lines are fine for now.
+- **Git name and email.** The agents commit what they learn in this repo. Run `git -C <repo> config user.name` and
+  `git -C <repo> config user.email`. If one is empty, ask the user for a name and an email for these commits (any
+  name; they stay on this computer unless the user pushes them), and set them for this repo only, for example
+  `git -C <repo> config user.name "<name>"`. Never use `--global`: that changes the user's other projects.
 
 ## 3. The T3 project and the personal folder
 
@@ -77,7 +101,9 @@ and text files with your file tools or Node, not with a Windows PowerShell `>` (
   paste the link." Remind the user: many sites do not allow automated access or messages; they use this at their own
   risk, and should add only sites where they may.
 - In demo mode, offer to keep the defaults of `config.json` for rounds 2 and 3 (office at Alexanderplatz, 1300 €
-  warm, from 40 m², move in March 2027): the demo ads adapt to any rules, so the user's own answers work too.
+  warm, from 40 m², move in March 2027): the demo ads adapt to any rules, so the user's own answers work too. Also
+  offer a made-up profile for round 4 (for example "Alex Doe", a developer with a permanent job, non-smoker, video
+  calls first): then show only the first message for their OK. "Leave demo mode" replaces it all with real answers.
 
 **Round 2: place and travel.**
 
@@ -85,18 +111,22 @@ and text files with your file tools or Node, not with a Windows PowerShell `>` (
   request (`--data-urlencode` makes spaces and umlauts safe):
   `curl -s -G -A "berlin-flat-autopilot-setup" --data-urlencode "q=<address>, Berlin" --data "format=json&limit=1" https://nominatim.openstreetmap.org/search`.
   Save `office` {name, lat, lon}.
-- "How long may the trip be? By bike for a flat (`ideal.flat.maxBikeMin`, default 30 min), on foot for a WG room
-  (`ideal.room.maxWalkMin`, default 40 min)."
+- "How long may the trip be? By bike for a flat (`ideal.flat.maxBikeMin`, default 30 min), by bike for a short let
+  (`ideal.shortLet.maxBikeMin`, default 25 min), on foot for a WG room (`ideal.room.maxWalkMin`, default 40 min)."
+  Ask only for the kinds the user wants (round 3 asks which; you may ask that first).
 
 **Round 3: the flat.**
 
-- Budget: the most warm rent per month (all costs) for a flat (`ideal.flat.maxRentWarm`), a short let
-  (`ideal.shortLet.maxRentWarm`) and a WG room (`ideal.room.maxRentWarm`; 0 = no rooms). Set `keepMaxRentWarm` about
-  15% over the highest one, so the dashboard also shows flats a bit over budget.
+- Which kinds: a flat with no end date, a short let (a flat for a limited time: a sublet, "Zwischenmiete"), a WG
+  room, or several. Set `maxRentWarm` to 0 for each kind the user does not want (`ideal.flat`, `ideal.shortLet`,
+  `ideal.room`): the radar then never marks such an ad ideal, and no agent writes to it. Ask the next questions only
+  for the kinds they want.
+- Budget: the most warm rent per month (all costs) for each kind they want (`ideal.flat.maxRentWarm`,
+  `ideal.shortLet.maxRentWarm`, `ideal.room.maxRentWarm`). Set `keepMaxRentWarm` about 15% over the highest one, so
+  the dashboard also shows flats a bit over budget.
 - Size: the smallest flat (`ideal.flat.minSizeM2`). Ground floor OK? (`groundFloorOk`).
 - Move-in: the first and the last day they can move in (`ideal.moveInEarliest`, `ideal.moveInLatest`, YYYY-MM-DD).
-  Short lets OK, and for how many months at least? (`ideal.shortLet.minMonths`).
-- Flat, room or both.
+  For short lets and rooms: for how many months at least? (`ideal.shortLet.minMonths`, `ideal.room.minMonths`).
 - Household: who moves in (alone, couple, children, pets). Set `ideal.householdBlocks`: a couple adds `single only`
   and removes `two persons only`; a woman removes `women only` (`references/search.md`).
 - Wishes the agents judge from text and photos (furnished, balcony, quiet): `profile.md`, "Search wishes".
@@ -162,12 +192,21 @@ and text files with your file tools or Node, not with a Windows PowerShell `>` (
 
 ### Real sites
 
-Do this for each site the user gave. Send nothing while you test.
+**The browser first** (once): the agents read and write on the sites in the user's own browser. The user needs
+Google Chrome or Microsoft Edge with the Playwriter extension (README, "You need"), one browser profile for the
+search, signed in there to the sites and to Gmail. Tell them the exact steps for their browser; you cannot do them
+("Allow extensions from other stores" is for Edge only). Then run `<pnpm> run doctor`: its browser line lists the
+connected profiles. When only one is connected, use it; else ask which one is the search profile. Save its key in
+`browserId` (and its email in `browserEmail`, or leave it empty when it shows "(not signed in)"). For Gmail, set
+`gmailAccount` (0 is the first account signed in to that profile): ask which address gets the mail from the sites,
+and open `https://mail.google.com/mail/u/<n>/` once in that profile to check that it shows this address.
+
+Then do this for each site the user gave. Send nothing while you test.
 
 1. **Name.** A short name with only letters, digits and `-` (for example `site-a`). It is the first part of each
    listing id and the section name in `sites.md`.
-2. **Look at the search page** in the user's browser (Playwriter, `references/browser.md`; first finish step 6's
-   browser part). Load it once and save its HTML to `<personal>/scratch/<name>-search.html`. Check: does it need
+2. **Look at the search page** in the user's browser (Playwriter, `references/browser.md`). Load it once and save
+   its HTML to `<personal>/scratch/<name>-search.html`. Check: does it need
    the user's login? Is it built by scripts (the cards are missing from a plain request)? Then the source reads it
    in the browser (`read_in_browser`); otherwise a plain request (`fetch_html`) is enough. Load the page as few
    times as you can.
@@ -204,39 +243,41 @@ Do this for each site the user gave. Send nothing while you test.
    `check_ad(url)` tells whether an ad is still online (see the example).
 4. **Test it read-only.** Run the parser on the saved file first (a short Node script in `<personal>/scratch/`).
    Then run `<pnpm> run try-source <name>`: one live load, it prints every ad it parsed and the share of missing
-   facts. It saves nothing and sends nothing. Fix the parser until the numbers are right.
-5. **Check with the user.** Show 5 parsed ads next to the same ads on the page (title, rent, size, place, date).
+   facts. It saves nothing and sends nothing. Fix the parser until the numbers are right. "Found no listings": look
+   at the page in the browser. When the site itself shows no results, the search is too narrow: ask the user to
+   widen it (more rent, more districts) and paste the new link. Else the parser misses the cards: fix it.
+5. **Check with the user.** Show up to 5 parsed ads next to the same ads on the page (title, rent, size, place, date).
    Ask the user to confirm, and wait for the answer: do not go on to the next site or to step 6 before it, even
    when the user said "continue" earlier. Fix what they find.
 6. **Notes.** If anyone can post on the site (not only agencies or housing companies), add the name to
    `privateSites` in `config.json` (cheap flats there get a scam warning). Write a `sites.md` section: the source
    name, the search link, the inbox link, how the contact form works (look at one ad page, do not send), and the
    user's limits (for example "at most 5 first messages per scan"). A site the user wants but you cannot parse: write
-   "Source in the radar: none: the agents read it" in its section; the scans then read it in the browser.
+   "Source in the radar: none: the agents read it" in its section; the scans then read it in the browser and add
+   its ads to the radar themselves. Such a site needs the scans (step 8).
 7. **Inbox reader (optional).** To let the scans find changed chats fast, write `<personal>/inbox/<name>.ts` like
    the `gmail` entry in `src/lane/inbox-diff.ts` (default-export `{ url, site, read, open }`). Without one, the
    workers read that inbox by hand.
 
-## 6. The browser and the radar
+## 6. The radar
 
-1. **Browser** (real sites; optional in demo mode). The user needs Google Chrome or Microsoft Edge with the
-   Playwriter extension (README, "You need"), one browser profile for the search, signed in there to the sites and
-   Gmail. Tell them the exact steps for their browser; you cannot do them ("Allow extensions from other stores" is
-   for Edge only). Then run `<pnpm> run doctor`: its browser line lists the connected profiles. Ask which one is the
-   search profile, and save its key in `browserId` (and its email in `browserEmail`, or leave it empty when it shows
-   "(not signed in)"). For Gmail, set `gmailAccount` (0 is the first account signed in to that profile).
-2. **Start** with `<pnpm> run radar:start`. It starts the radar in the background (and the demo site in demo mode),
+1. **Browser.** Real sites: done in step 5 ("The browser first"). Demo mode needs none.
+2. **Start** with `<pnpm> run radar:stop`, then `<pnpm> run radar:start`. The stop matters when a radar already
+   runs (a setup that changes an older one): `radar:start` then only says "already running", and the old radar
+   keeps the old `config.json`. `radar:start` starts the radar in the background (and the demo site in demo mode),
    so it keeps running after this chat. Logs: `<personal>/logs/radar.log`. Then `<pnpm> run radar:status`.
 3. **Check.** Wait about a minute for the first run. Read `/api/state` (`curl -s -m 60 http://127.0.0.1:<port>/api/state`):
-   each source must be `ok` with a count over 0, and there must be listings. A source in `error`: read its message,
+   each source must be `ok` with a count over 0, and there must be listings. (When every site of the user is
+   "none: the agents read it", no source is on: an empty `/api/state` and the doctor's "No source is on" WARN are
+   fine then. The first ads come with the first scan, step 8.) A source in `error`: read its message,
    fix it, then `radar:stop` and `radar:start` (the radar reads `config.json` and the sources only at start). Give the
    user the dashboard link, `http://127.0.0.1:<port>`, and tell them what an ideal flat is.
 4. Run `<pnpm> run doctor`. No line may be FAIL now. Two WARN lines are normal: the browser in demo mode (the demo
    site needs no browser), and the sender CLI while the instant sender is off (step 7 checks it). Any other WARN
-   (the dashboard, the demo site, no source on): fix it first.
+   (the dashboard, the demo site, no source on, except as in step 3): fix it first.
 5. **Start at login (offer it).** The radar stops when the computer restarts. Ask if it should start by itself when
-   the user logs in, and wait for the answer (do not leave it as an open point for the end). If yes, make it as `references/operations.md` says ("Start at login": a Task Scheduler task on
-   Windows, a LaunchAgent on macOS).
+   the user logs in, and wait for the answer (do not leave it as an open point for the end). If yes, make it as
+   `references/operations.md` says ("Start at login": a Task Scheduler task on Windows, a LaunchAgent on macOS).
 
 ## 7. The instant sender
 
@@ -251,7 +292,8 @@ minutes. Ask: "Turn it on now?" Only on a clear yes:
 4. In demo mode, watch it once: after the next radar run (up to 15 minutes, or start one now with
    `curl -s -m 60 -X POST -H "Content-Type: application/json" -d "{}" http://127.0.0.1:<port>/api/run`; the API
    needs that JSON content type), read `<personal>/logs/sender.log` and the demo site's
-   `<personal>/demo-site/messages.json`. Show the user the message it sent.
+   `<personal>/demo-site/messages.json`. Show the user the message it sent. Outside the sender's hours
+   (`fromHour` to `toHour`, the computer's time) it starts no run: say so, and check it in those hours.
 
 ## 8. The scheduled scans
 
@@ -270,9 +312,10 @@ folder itself: each task is bound to that thread, and each run starts there with
 A task can only be bound to the thread that makes it, so a helper thread makes the tasks:
 
 1. **Start the helper.** `t3_thread_launch` with `projectId` (the repo's project, step 3), `title` "Flat scans",
-   `workspaceStrategy: { type: "root" }` (the repo folder, no worktree), and the same model and modes as this chat
-   (leave out `modelSelection`, `runtimeMode` and `interactionMode`; pass `modelSelection` only when the user wants
-   scans on another agent or model). Its `message`:
+   `workspaceStrategy: { type: "root" }` (the repo folder, no worktree), `runtimeMode: "full-access"`, and
+   `modelSelection` with the scan model: this chat's (`inheritedProviderInstanceId` and `inheritedModel` from
+   `orchestrator_capabilities`), or the agent and model the user chose for scans in round 5. Pass both on purpose:
+   a thread made in another project can take that project's defaults. Its `message`:
 
    ```text
    You make the scheduled flat scans of this project. Make one task per time with schedule_task: projectId
@@ -288,16 +331,23 @@ A task can only be bound to the thread that makes it, so a helper thread makes t
    The scan prompt is the one in `SKILL.md` ("Scheduled scan"), with `<repo>` replaced by the absolute repo path
    and `<lead agent thread id>` by this chat's thread id (`parentThreadId` in the result of
    `orchestrator_capabilities`).
-2. **Check.** Wait for the helper (`t3_thread_wait`) and read its answer (`t3_thread_read`). Then check the tasks
-   yourself with `list_scheduled_tasks` (`projectId`): each must have `boundThreadId` = the helper's thread id and
-   `freshSession: true`. Fix a wrong one with `schedule_task` and its `scheduledTaskId` (send the fix to the helper
-   when the binding is wrong: only it can bind a task to its thread).
-3. Offer to run one scan now (`run_scheduled_task_now`), so the user sees it work. In demo mode this is safe. It
-   runs in the "Flat scans" thread.
+2. **Check.** Wait for the helper (`t3_thread_wait`) and read its answer (`t3_thread_read`). Check the helper thread
+   itself: `runtimeMode` `full-access`, the scan model, and no worktree (`worktreePath` empty). Then check the tasks
+   yourself with `list_scheduled_tasks` (`projectId`). Each must have `boundThreadId` = the helper's thread id,
+   `freshSession: true`, `enabled: true` with a `nextRunAt`, the right `timeOfDay`, and exactly the scan prompt with
+   the right `<repo>` and lead thread id. Fix a wrong one with `schedule_task` and its `scheduledTaskId` (send the
+   fix to the helper when the binding is wrong: only it can bind a task to its thread). If T3 refuses a task or
+   keeps it disabled, tell the user what T3 said.
+3. **Save `lead.json` now** (step 9.1), so the scans and a new chat find everything.
+4. Offer to run one scan now (`run_scheduled_task_now`), so the user sees it work. In demo mode this is safe; with
+   real sites it writes to real landlords, so only on a clear yes. It runs in the "Flat scans" thread: wait for it
+   (`t3_thread_wait` on that thread; a scan takes 10 to 40 minutes), read its summary, and show the user what it did
+   and any error. When no source is on (step 6.3), this scan brings the first ads to the dashboard.
 
 ## 9. Finish
 
-1. **Save where things are.** Write `<personal>/lead.json` (with your file tool or Node), so a new or compacted chat
+1. **Save where things are** (step 8 did it when there are scans). Write `<personal>/lead.json` (with your file
+   tool or Node), so a new or compacted chat
    finds them: `{ "repo": "<repo>", "projectId": "<T3 project id>", "leadThreadId": "<this chat's thread id>",
    "scanThreadId": "<the Flat scans thread id>", "scanTaskIds": ["<id>", ...] }` (empty values without T3 tools). "A new lead chat" in `SKILL.md` says how to move
    to another chat later.
@@ -331,8 +381,9 @@ When the user wants real sites, do these steps in this order. Demo mode allows m
 never send those to a real landlord.
 
 1. **Stop all sending.** Set `instantSender.enabled` to false. Pause every scan task: `schedule_task` with its
-   `scheduledTaskId` (from `lead.json`, or `list_scheduled_tasks` with `projectId`) and `enabled: false`. Then
-   `<pnpm> run radar:stop`.
+   `scheduledTaskId` (from `lead.json`, or `list_scheduled_tasks` with `projectId`) and `enabled: false`. If the
+   "Flat scans" thread still runs a scan (`t3_thread_read` of `scanThreadId`), wait until it ends. Then
+   `<pnpm> run radar:stop` (it also stops a running instant sender).
 2. **Real answers.** Do rounds 2 to 5 of step 4 again (place, rules, profile, message template, form answers,
    agents), with real answers only. Show the user each saved file. Nothing made up may stay in `profile.md` or
    `message-template.md`.

@@ -188,6 +188,11 @@ report to it; it is the only agent that speaks with the user about decisions.
   task in `list_scheduled_tasks` (`projectId`) call `schedule_task` with only its `scheduledTaskId` and the same
   prompt with the new thread id. Change nothing else: never pass `bindToCurrentThread` or `freshSession`, or the task
   leaves the "Flat scans" thread. Check with `list_scheduled_tasks`, then write the new id into `lead.json`.
+- **Update the repo** (when the user asks, README "Update"). Pause the scan tasks (`schedule_task`, `enabled:
+  false`) and wait until no scan runs. In `<repo>`: `git pull --no-rebase upstream main` (or the user's own remote;
+  keep both sides in a conflict), `<pnpm> install`, `<pnpm> run doctor`, `<pnpm> run radar:stop`, `<pnpm> run radar:start`. Compare the
+  scan prompt in "Scheduled scan" with the tasks' prompt: when it changed, give each task the new prompt (with this
+  repo's path and the lead thread id), as "A new lead chat" does. Then turn the tasks on again.
 
 ## Scheduled scan
 
@@ -228,7 +233,8 @@ not only those of your own run. The steps:
 0. **Stop if a scan is still running.** In the "Flat scans" thread, T3 queues a run while the thread is busy, so two
    scans there never overlap. Still look for a scan in another thread of this project (an older scan thread, or a
    scan the user started by hand) that is `running` or `starting` (`t3_thread_list` with `projectId` and
-   `statuses`; your own thread does not count). If there is one, stop at once
+   `statuses`). Only a thread that runs a scan counts: never your own thread, the lead agent's (`leadThreadId` in
+   `lead.json`, busy whenever the user talks to it), or a thread that does other work. If there is one, stop at once
    with one short line. A thread that says `running` but has had no update (`updatedAt`) for over 2 hours is dead:
    it does not count; name it in the summary. An old thread that the app resumed with "Continue where you left off"
    (after a usage limit) is not a scan in progress: it ends within a minute.
@@ -342,7 +348,8 @@ not only those of your own run. The steps:
      ad asks the applicant to write (a keyword, a short intro). A flat that fails: do not send; skip it as above. A
      rent a little over the limit is the one exception: you may write and ask for the exact total, and report it.
    - **Message.** Follow "Message style". Pick the template version for the advertiser (private person or company)
-     and the ad's language, and fill it: the contact's name if the ad shows one, rooms, street. Ask for every fact
+     and the ad's language (when the user does not write that language: German if they write it, else English),
+     and fill it: the contact's name if the ad shows one, rooms, street. Ask for every fact
      the ad leaves out (the template's question line): warm rent, size, street, floor, move-in date, length of stay.
      Write and ask rather than skip a flat for a missing fact. **WG rooms and short WG sublets:** the first question
      is whether the Anmeldung is possible; send no documents and book no call before a written yes, because most
@@ -411,7 +418,9 @@ not only those of your own run. The steps:
      `honesty.md` shows a red flag: people rarely ask this.
    - **Before you answer a flat we wrote to under older rules,** check its `idealMisses`. If a hard rule now fails,
      answer their question, propose no call, and report it.
-   - **Move with them.** When they ask to move to email, write there too and ask for the facts we still miss. When
+   - **Move with them.** When they ask to move to email, write there too and ask for the facts we still miss
+     (except the "Off the site" red flag in `references/honesty.md`: a first answer that only says "write to my
+     email", with no facts). When
      they ask to move to a phone or a chat app, give the phone number from `profile.md` and tell the lead agent: the
      user takes that chat.
    - **Viewings.** Follow "Viewings" in `profile.md`. While the user is not in Berlin, ask for a video
@@ -568,7 +577,8 @@ code and the commands): parallel agents that each do a fixed list of jobs, one s
   send. A job that runs a second time and
   finds its own claim first checks the site's sent messages. Claims stay; they show who wrote when.
 - **The toolkit.** Use the tools in `src/lane/`; do not write your own Playwriter wrapper, inbox reader or feed
-  collector. Run them in bash from your job folder as `bash <repo>/src/lane/lane.sh <tool> ...` (on Windows in Git
+  collector. (The demo site needs no browser: use its `sites.md` section, plain `curl`.) Run them in bash from
+  your job folder as `bash <repo>/src/lane/lane.sh <tool> ...` (on Windows in Git
   Bash; from PowerShell, plain `bash` can be WSL or missing: call
   `& "C:\Program Files\Git\bin\bash.exe" <repo>/src/lane/lane.sh <tool> ...`).
   - `pw new <job>` (own session, tab group `scan-<job>`; it needs `browserId` in `config.json`), `pw tab <url>` (open

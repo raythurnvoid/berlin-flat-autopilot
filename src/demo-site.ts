@@ -95,7 +95,8 @@ export function demo_ads(config: Settings, startedAt: number, now: number): Demo
 		const t = TEMPLATES[n % TEMPLATES.length]!;
 		// The same kind of ad comes back a little cheaper or dearer.
 		const share = t.rentShare + (Math.floor(n / TEMPLATES.length) % 2 ? -0.03 : 0);
-		const limit = t.rules === "room" ? ideal.room.maxRentWarm || 600 : ideal[t.rules].maxRentWarm;
+		// A kind the user turned off (maxRentWarm 0) still gets ads, priced as if on.
+		const limit = ideal[t.rules].maxRentWarm || { room: 600, shortLet: 1200, flat: 1300 }[t.rules];
 		const rentWarm = Math.round((share * limit) / 10) * 10;
 		const sizeM2 = t.kind === "room" ? t.size : Math.round(t.size * Math.max(ideal.flat.minSizeM2, 30));
 		// The radar's own formula: straight line x 1.3, at 15 km/h by bike and 5 km/h on foot.

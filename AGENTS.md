@@ -31,6 +31,7 @@ personal folder (`sites.md`), never in the repo.
   `null`, never `0`. `src/sources/example-site.ts` shows the shape, with its test in `src/sources/sources.test.ts`.
   Test a user's source read-only with `pnpm run try-source <name>`.
 - Setting it up for a new user: `.agents/skills/flat-radar/references/setup.md`. `pnpm run doctor` checks the computer.
+  After the setup, `<personal>/lead.json` says where the T3 project, the lead chat and the scan tasks are.
 - The search rules come from the user's `config.json` (`src/settings.ts`). Tests use the defaults there, not the
   user's config.
 - The dashboard is one plain HTML file, `public/index.html`, with no build step.

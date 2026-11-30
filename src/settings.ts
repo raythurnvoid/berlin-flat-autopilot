@@ -36,6 +36,7 @@ const Settings = z.strictObject({
 			householdBlocks: z
 				.array(z.enum(["single only", "women only", "two persons only"]))
 				.default(["women only", "two persons only"]),
+			// A flat to rent with no end date. Set maxRentWarm to 0 to never write to such flats.
 			flat: z
 				.strictObject({
 					maxRentWarm: z.number().int().default(1300),
@@ -44,7 +45,7 @@ const Settings = z.strictObject({
 					groundFloorOk: z.boolean().default(false),
 				})
 				.prefault({}),
-			// A flat for a limited time: a sublet, "Zwischenmiete", a lease under a year.
+			// A flat for a limited time: a sublet, "Zwischenmiete", a lease under a year. maxRentWarm 0 turns them off.
 			shortLet: z
 				.strictObject({
 					maxRentWarm: z.number().int().default(1200),

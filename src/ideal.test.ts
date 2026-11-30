@@ -142,6 +142,20 @@ describe("ideal_misses", () => {
 		}
 	});
 
+	it("never accepts a flat or a short let when its maxRentWarm is 0, also with an unknown rent", () => {
+		const { flat, shortLet } = settings.ideal;
+		const [flatRent, shortRent] = [flat.maxRentWarm, shortLet.maxRentWarm];
+		flat.maxRentWarm = 0;
+		shortLet.maxRentWarm = 0;
+		try {
+			expect(misses({ rentWarm: null, rentCold: null })).toEqual(["flats are off"]);
+			expect(misses({ rentWarm: null, rentCold: null, description: "Zwischenmiete für 6 Monate." })).toContain("short lets are off");
+		} finally {
+			flat.maxRentWarm = flatRent;
+			shortLet.maxRentWarm = shortRent;
+		}
+	});
+
 	it("blocks only the household flags in householdBlocks", () => {
 		const { householdBlocks } = settings.ideal;
 		settings.ideal.householdBlocks = ["two persons only"];

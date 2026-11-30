@@ -91,6 +91,16 @@ describe("start_sender", () => {
 		expect(spawn).toHaveBeenCalledTimes(2);
 	});
 
+	it("gives the flats back to the next run when the agent CLI cannot start", () => {
+		const fresh = flat("1");
+		start_sender([fresh], dir, "C:/repo");
+		expect(fresh.sendStartedAt).not.toBeNull();
+		child.emit("error", new Error("spawn claude ENOENT"));
+		expect(fresh.sendStartedAt).toBeNull();
+		start_sender([fresh], dir, "C:/repo");
+		expect(spawn).toHaveBeenCalledTimes(2);
+	});
+
 	it("runs Codex instead when the user chose it", () => {
 		settings.instantSender.provider = "codex";
 		settings.instantSender.model = "gpt-test";

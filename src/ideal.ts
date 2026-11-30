@@ -24,12 +24,12 @@ export function ideal_misses(listing: Listing) {
 	const { flat, shortLet, room: roomRules, moveInEarliest, moveInLatest, householdBlocks } = settings.ideal;
 	const misses: string[] = [];
 	const room = listing.kind === "room";
-	// room.maxRentWarm 0 turns rooms off, also rooms with an unknown rent.
-	if (room && roomRules.maxRentWarm === 0) misses.push("rooms are off");
 	const temporary = listing.flags.includes("temporary");
 	// The warm rent may be the radar's estimate from the cold rent.
 	const maxRent = room ? roomRules.maxRentWarm : temporary ? shortLet.maxRentWarm : flat.maxRentWarm;
-	if (listing.rentWarm !== null && listing.rentWarm > maxRent) misses.push(`warm rent over ${maxRent} €`);
+	// A maxRentWarm of 0 turns that kind off (rooms, short lets or flats), also ads with an unknown rent.
+	if (maxRent === 0) misses.push(`${room ? "rooms" : temporary ? "short lets" : "flats"} are off`);
+	else if (listing.rentWarm !== null && listing.rentWarm > maxRent) misses.push(`warm rent over ${maxRent} €`);
 	if (!room && listing.sizeM2 !== null && listing.sizeM2 < flat.minSizeM2) misses.push(`under ${flat.minSizeM2} m²`);
 	// Without a street or postcode the times are from the district center, a guess; the message asks the street.
 	const maxBike = temporary ? shortLet.maxBikeMin : flat.maxBikeMin;

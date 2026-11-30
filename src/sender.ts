@@ -97,6 +97,10 @@ export function start_sender(listings: Listing[], personalDir: string, repoDir: 
 		console.log(`${new Date().toISOString()} sender: ${result}`);
 	};
 	child.on("exit", (code) => done(`ended with code ${code} (${ids})`));
-	child.on("error", (error) => done(`could not start: ${error.message}`));
+	child.on("error", (error) => {
+		// The agent never ran (no CLI, a wrong path): nothing was sent, so the next radar run tries these flats again.
+		for (const flat of flats) flat.sendStartedAt = null;
+		done(`could not start: ${error.message}`);
+	});
 	console.log(`${now} sender: started for ${ids}`);
 }

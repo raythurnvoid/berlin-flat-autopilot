@@ -9,8 +9,8 @@ Where macOS and Windows differ, both ways are given.
 - **Code:** this repo (`berlin-flat-autopilot`), with the instructions in `.agents/skills/flat-radar/`.
 - **Personal files:** `<personal>` = `../<repo folder name>-personal/`, next to the repo, never inside it, for
   example `~/berlin-flat-autopilot-personal` or `C:\Users\<name>\berlin-flat-autopilot-personal` (`PERSONAL_DIR` in
-  `src/settings.ts` is the repo folder name + `-personal`). The README tells the user to copy `personal-template/`
-  there. Never commit anything from it.
+  `src/settings.ts` is the repo folder name + `-personal`). The setup copies `personal-template/` there. Never
+  commit anything from it.
   - `config.json`: the search rules and the setup (`search.md`, `browser.md`).
   - `profile.md` (facts the agents may share), `message-template.md`, `contacts.md` (flat contacts by phone),
     `viewings.md` (booked viewings and calls), `accounts/`, `documents/`.
@@ -93,16 +93,18 @@ The settings let it start on a laptop that runs on battery (Windows skips such t
 the start; the radar keeps running. Run it now with `Start-ScheduledTask -TaskName
 berlin-flat-autopilot`. Remove it with `Unregister-ScheduledTask -TaskName berlin-flat-autopilot`.
 
-**macOS:** a LaunchAgent, a small file in `~/Library/LaunchAgents` that macOS runs at login. Run this in Terminal
-(zsh), in the repo folder, after `pnpm run doctor` shows no FAIL there. It runs `pnpm run radar:start` (with Vite
-Plus: `vp env exec pnpm run radar:start`) in zsh, with this terminal's `PATH`: a LaunchAgent gets
-almost no `PATH` and would not find `node`, `pnpm` or `claude`. It names no Node version, so a Node update in place
+**macOS:** a LaunchAgent, a small file in `~/Library/LaunchAgents` that macOS runs at login. Run this in zsh
+(the agent runs it with its shell tool; the user may also paste it in Terminal), in the repo folder, after
+`pnpm run doctor` shows no FAIL there. It runs `pnpm run radar:start` (with Vite Plus:
+`vp env exec pnpm run radar:start`) in zsh, with the `PATH` of the shell that made it: a LaunchAgent gets almost no
+`PATH` and would not find `node`, `pnpm` or `claude`. It names no Node version, so a Node update in place
 keeps working. When you change how Node or pnpm is installed (for example a new Node version with nvm, whose folder
 name has the version in it), remove the agent and make it again.
 
 ```bash
 CMD="pnpm run radar:start"
 command -v vp >/dev/null && CMD="vp env exec pnpm run radar:start"
+mkdir -p ~/Library/LaunchAgents
 PLIST=~/Library/LaunchAgents/com.berlin-flat-autopilot.radar.plist
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
